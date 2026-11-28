@@ -239,11 +239,15 @@
     const LIVE_SESSION_KEY = "crediban_live_session_v4";
 
     function getLiveSession() {
-      try { return JSON.parse(localStorage.getItem(LIVE_SESSION_KEY) || "null"); } catch (e) { return null; }
+      try { return JSON.parse(localStorage.getItem(LIVE_SESSION_KEY) || sessionStorage.getItem(LIVE_SESSION_KEY) || "null"); } catch (e) { return null; }
     }
-    function setLiveSession(sess) {
-      if (sess) localStorage.setItem(LIVE_SESSION_KEY, JSON.stringify(sess));
-      else localStorage.removeItem(LIVE_SESSION_KEY);
+    function setLiveSession(sess, remember) {
+      localStorage.removeItem(LIVE_SESSION_KEY);
+      sessionStorage.removeItem(LIVE_SESSION_KEY);
+      if (sess) {
+        const store = (remember === false) ? sessionStorage : localStorage;
+        store.setItem(LIVE_SESSION_KEY, JSON.stringify(sess));
+      }
     }
 
     let _reauthPromise = null;
@@ -417,6 +421,19 @@
         aplicarVisibilidadPorRol();
         return true;
       } catch (err) {
+        const msg = String(err && err.message || "").toLowerCase();
+        if (msg.includes("deshabilitado")) {
+          setLiveSession(null);
+          sessionStorage.removeItem(LIVE_SESSION_KEY);
+          aplicarVisibilidadPorRol();
+          const modal = document.getElementById("live-login-modal");
+          const msgEl = document.getElementById("live-login-msg");
+          if (msgEl) msgEl.textContent = "🔒 " + err.message;
+          const _ar3 = document.getElementById("app-root"); if (_ar3) _ar3.style.display = "none";
+          if (modal) modal.classList.remove("hidden");
+          showToast("🔒 Acceso revocado: usuario DESHABILITADO", "warn");
+          return false;
+        }
         console.warn("Hydrate error (conservando caché local):", err);
         aplicarVisibilidadPorRol();
         return false;
@@ -1696,15 +1713,6 @@
         showToast("Combinación de estilo actualizada", "info");
       }));
 
-      const btnSimCierre = document.getElementById("btn-simular-cierre-sabado");
-      if (btnSimCierre) {
-        btnSimCierre.addEventListener("click", () => {
-          const asesor = getAsesor(state.selectedAdvisorUser);
-          const ranking = state.asesores.filter(a => a.ESTADO_USUARIO === "HABILITADO" && a.RECIBE_PUBLICIDAD !== false).sort((a, b) => (b.PUNTOS_SEMANA || 0) - (a.PUNTOS_SEMANA || 0));
-          const puesto = ranking.findIndex(a => a.USUARIO === asesor.USUARIO) + 1;
-          dispararCelebracionCierre(asesor, puesto || 1, ranking.length);
-        });
-      }
 
       const btnQr = document.getElementById("btn-open-qr-card");
       if (btnQr) {
@@ -4121,6 +4129,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
           setLiveSession({ token: res.token, usuario: res.usuario });
           updateLiveBadge();
           if (modal) modal.classList.add("hidden");
+          const _ar1 = document.getElementById("app-root"); if (_ar1) _ar1.style.display = "";
           trackGA("marketing_sso_login", { user_role: res.usuario.rolMarketing, sede: res.usuario.sede });
           if (!silent) showToast("✅ Conectado vía SSO: " + res.usuario.usuario, "success");
           await hydrateLiveDataFromServer();
@@ -4163,7 +4172,8 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
             try { await apiPost("logout", {}); } catch (e) {}
             setLiveSession(null);
             updateLiveBadge();
-            showToast("🔒 Sesión SSO desconectada", "info");
+            showToast("🔒 Sesión cerrada", "info");
+            const _ar4 = document.getElementById("app-root"); if (_ar4) _ar4.style.display = "none";
             if (modal) modal.classList.remove("hidden");
           } else {
             if (modal) modal.classList.remove("hidden");
@@ -4171,25 +4181,45 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
         });
       }
 
+      const formLogin = document.getElementById("form-live-login");
       const btnConn = document.getElementById("btn-live-sso-connect");
-      if (btnConn) {
-        btnConn.addEventListener("click", async () => {
-          const u = (document.getElementById("live-user")?.value || "").trim();
-          if (!u) { if (msgEl) msgEl.textContent = "Ingresa tu usuario."; return; }
-          btnConn.disabled = true; btnConn.textContent = "Conectando...";
+      if (formLogin) {
+        formLogin.addEventListener("submit", async e => {
+          e.preventDefault();
+          const u = (document.getElementById("live-user")?.value || "").trim().toUpperCase();
+          const p = (document.getElementById("live-pass")?.value || "").trim();
+          const remember = document.getElementById("live-remember")?.checked !== false;
+          if (!u || !p) { if (msgEl) msgEl.textContent = "Ingresa tu usuario y contraseña."; return; }
+          if (btnConn) { btnConn.disabled = true; btnConn.textContent = "Verificando..."; }
           if (msgEl) msgEl.textContent = "";
-          await conectarUsuarioSSO(u, false);
-          btnConn.disabled = false; btnConn.textContent = "⚡ Conectar Sesión SSO";
+          try {
+            const res = await apiPost("loginUsuarioClave", { usuario: u, clave: p });
+            setLiveSession({ token: res.token, usuario: res.usuario }, remember);
+            updateLiveBadge();
+            if (modal) modal.classList.add("hidden");
+            const _ar2 = document.getElementById("app-root"); if (_ar2) _ar2.style.display = "";
+            trackGA("marketing_password_login", { user_role: res.usuario.rolMarketing, sede: res.usuario.sede });
+            showToast("✅ Bienvenido, " + res.usuario.nombreCorto, "success");
+            await hydrateLiveDataFromServer();
+            renderApp();
+          } catch (err) {
+            if (msgEl) msgEl.textContent = "🔒 " + err.message;
+          } finally {
+            if (btnConn) { btnConn.disabled = false; btnConn.textContent = "🔐 Ingresar al Portal"; }
+          }
         });
       }
 
-      const btnDemo = document.getElementById("btn-live-demo-bypass");
-      if (btnDemo) btnDemo.addEventListener("click", () => { if (modal) modal.classList.add("hidden"); });
-
       updateLiveBadge();
       const existing = getLiveSession();
+      const appRootEl = document.getElementById("app-root");
       if (existing && existing.token) {
+        if (modal) modal.classList.add("hidden");
+        if (appRootEl) appRootEl.style.display = "";
         hydrateLiveDataFromServer().then(() => { updateLiveBadge(); renderApp(); });
+      } else {
+        if (modal) modal.classList.remove("hidden");
+        if (appRootEl) appRootEl.style.display = "none";
       }
       trackGA("marketing_app_loaded", { embedded: window.parent !== window });
     })();
@@ -4197,26 +4227,46 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
     renderApp();
   </script>
 
-  <!-- CONECTOR SSO MODULAR (MI GESTIÓN CREDIBAN — SIN OTP) -->
-  <div id="live-login-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
+  <!-- LOGIN OFICIAL CREDIBAN (USUARIO + CONTRASEÑA ENLAZADO A SCRIPT MAESTRO + SSO) -->
+  <div id="live-login-modal" class="fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-slate-950 to-slate-900 flex items-center justify-center p-4">
+    <form id="form-live-login" autocomplete="on" class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
       <div class="text-center space-y-1">
-        <div class="w-12 h-12 rounded-2xl bg-crediban-500 text-white font-black text-xl flex items-center justify-center mx-auto shadow">CB</div>
-        <h2 class="text-lg font-black text-slate-900 dark:text-white">CREDIBAN Marketing Studio</h2>
-        <p class="text-xs text-slate-500">Conector SSO — Mi Gestión Crediban (sin OTP)</p>
+        <div class="w-16 h-16 rounded-2xl bg-crediban-50 dark:bg-slate-800 border border-crediban-100 dark:border-slate-700 p-2 flex items-center justify-center mx-auto shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240" class="w-full h-full" aria-label="Logo CREDIBAN">
+            <g fill="#59B447">
+              <rect x="90" y="8" width="24" height="13" rx="6.5"/>
+              <rect x="71" y="31" width="61" height="13" rx="6.5"/>
+              <rect x="50" y="55" width="74" height="13" rx="6.5"/>
+              <rect x="31" y="79" width="75" height="13" rx="6.5"/>
+              <rect x="24" y="103" width="63" height="13" rx="6.5"/>
+              <rect x="37" y="128" width="24" height="13" rx="6.5"/>
+              <path d="M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 170 97 159 78 C154 69 149 62 143 55 Z"/>
+            </g>
+          </svg>
+        </div>
+        <h2 class="brand-serif text-xl font-bold tracking-tight text-crediban-600 dark:text-crediban-500">CREDIBAN</h2>
+        <p class="text-[11px] font-semibold text-slate-400">empieza a construir tus sueños · Marketing Studio</p>
+        <p class="text-xs text-slate-500 pt-1">Ingresa con tu usuario y clave corporativa</p>
       </div>
       <div class="space-y-3">
         <div>
-          <label class="block text-xs font-bold mb-1">Usuario CREDIBAN</label>
-          <input id="live-user" type="text" placeholder="Ej. JOSE.SAENZV" class="w-full text-sm font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
+          <label for="live-user" class="block text-xs font-bold mb-1">Usuario</label>
+          <input id="live-user" name="username" type="text" autocomplete="username" required placeholder="Ej. HUGO.BERNALM" class="w-full text-sm font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
         </div>
-        <button type="button" id="btn-live-sso-connect" class="w-full py-3 rounded-xl bg-crediban-500 hover:bg-crediban-600 text-white text-xs font-extrabold shadow transition">⚡ Conectar Sesión SSO</button>
+        <div>
+          <label for="live-pass" class="block text-xs font-bold mb-1">Contraseña</label>
+          <input id="live-pass" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
+        </div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input id="live-remember" type="checkbox" checked class="rounded text-crediban-500 focus:ring-crediban-500" />
+          <span>Recordar mi sesión en este dispositivo</span>
+        </label>
+        <button type="submit" id="btn-live-sso-connect" class="w-full py-3 rounded-xl bg-crediban-500 hover:bg-crediban-600 text-white text-xs font-extrabold shadow transition">🔐 Ingresar al Portal</button>
       </div>
-      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-        <span id="live-login-msg" class="text-[11px] font-semibold text-rose-600"></span>
-        <button type="button" id="btn-live-demo-bypass" class="text-[11px] font-bold text-slate-400 hover:text-slate-700 underline ml-auto whitespace-nowrap">Continuar local</button>
+      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 min-h-[20px]">
+        <p id="live-login-msg" class="text-[11px] font-bold text-rose-600 text-center"></p>
       </div>
-    </div>
+    </form>
   </div>
 </body>
 </html>
