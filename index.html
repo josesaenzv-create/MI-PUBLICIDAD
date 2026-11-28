@@ -132,6 +132,55 @@
   <!-- MAIN CONTAINER -->
   <main id="app-root" class="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-6"></main>
 
+  <!-- LOGIN OFICIAL CREDIBAN (USUARIO + CONTRASEÑA ENLAZADO A SCRIPT MAESTRO + SSO) -->
+  <div id="live-login-modal" class="fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-slate-950 to-slate-900 flex items-center justify-center p-4">
+    <form id="form-live-login" autocomplete="on" onsubmit="return false;" class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
+      <div class="text-center space-y-1">
+        <div class="w-16 h-16 rounded-2xl bg-crediban-50 dark:bg-slate-800 border border-crediban-100 dark:border-slate-700 p-2 flex items-center justify-center mx-auto shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240" class="w-full h-full" aria-label="Logo CREDIBAN">
+            <g fill="#59B447">
+              <rect x="90" y="8" width="24" height="13" rx="6.5"/>
+              <rect x="71" y="31" width="61" height="13" rx="6.5"/>
+              <rect x="50" y="55" width="74" height="13" rx="6.5"/>
+              <rect x="31" y="79" width="75" height="13" rx="6.5"/>
+              <rect x="24" y="103" width="63" height="13" rx="6.5"/>
+              <rect x="37" y="128" width="24" height="13" rx="6.5"/>
+              <path d="M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 170 97 159 78 C154 69 149 62 143 55 Z"/>
+            </g>
+          </svg>
+        </div>
+        <h2 class="brand-serif text-xl font-bold tracking-tight text-crediban-600 dark:text-crediban-500">CREDIBAN</h2>
+        <p class="text-[11px] font-semibold text-slate-400">empieza a construir tus sueños · Marketing Studio</p>
+        <p class="text-xs text-slate-500 pt-1">Ingresa con tu usuario y clave corporativa</p>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="live-user" class="block text-xs font-bold mb-1">Usuario</label>
+          <input id="live-user" name="username" type="text" autocomplete="username" required placeholder="Ej. HUGO.BERNALM" class="w-full text-sm font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
+        </div>
+        <div>
+          <label for="live-pass" class="block text-xs font-bold mb-1">Contraseña</label>
+          <div class="relative">
+            <input id="live-pass" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5" />
+            <button type="button" id="btn-toggle-pass" title="Mostrar / ocultar contraseña" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition">
+              <i data-lucide="eye" id="icon-toggle-pass" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+          <input id="live-remember" type="checkbox" checked class="rounded text-crediban-500 focus:ring-crediban-500" />
+          <span>Recordar mi sesión en este dispositivo</span>
+        </label>
+        <button type="submit" id="btn-live-sso-connect" class="w-full py-3 rounded-xl bg-crediban-500 hover:bg-crediban-600 text-white text-xs font-extrabold shadow transition">🔐 Ingresar al Portal</button>
+      </div>
+      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 min-h-[20px]">
+        <p id="live-login-msg" class="text-[11px] font-bold text-rose-600 text-center"></p>
+      </div>
+    </form>
+  </div>
+
+
+
   <!-- IN-PAGE MODAL -->
   <div id="modal-backdrop" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
@@ -302,6 +351,39 @@
       }
     }
 
+    function asegurarUsuarioEnListaAsesores(uObj) {
+      if (!uObj || !uObj.usuario) return;
+      const uKey = String(uObj.usuario).trim().toUpperCase();
+      let ex = state.asesores.find(a => a.USUARIO === uKey);
+      if (!ex) {
+        ex = {
+          USUARIO: uKey,
+          NOMBRE_PUBLICO: uObj.nombre || uKey,
+          RANGO_PUBLICO: uObj.cargo || "Asesor de Negocios",
+          SEDE: String(uObj.sede || "HUACHO").toUpperCase(),
+          TIPO_CREDITO: "AMBOS",
+          CELULAR: uObj.celular || "",
+          ESTADO_USUARIO: "HABILITADO",
+          RECIBE_PUBLICIDAD: true,
+          COLOR_TEMA: "#59B447",
+          PUNTOS_SEMANA: 0,
+          RACHA_DIAS: 0,
+          MONEDAS: 0,
+          PROTECTORES: 0,
+          INVENTARIO: [],
+          EQUIPADO: { appBg: "", tema: "", iconPack: "", marco: "", anim: "", vip: false }
+        };
+        state.asesores.push(ex);
+      } else {
+        ex.ESTADO_USUARIO = "HABILITADO";
+        ex.RECIBE_PUBLICIDAD = true;
+        if (uObj.nombre && !String(uObj.nombre).includes(".") && String(uObj.nombre).includes(" ")) ex.NOMBRE_PUBLICO = uObj.nombre;
+        if (uObj.cargo) ex.RANGO_PUBLICO = uObj.cargo;
+        if (uObj.sede) ex.SEDE = String(uObj.sede).toUpperCase();
+      }
+      state.selectedAdvisorUser = uKey;
+    }
+
     async function hydrateLiveDataFromServer() {
       const sess = getLiveSession();
       if (!sess || !sess.token) { aplicarVisibilidadPorRol(); return false; }
@@ -312,10 +394,9 @@
         state.activeRole = esStaff ? rol : "ASESOR";
         state.viewMode = (state.activeRole === "ASESOR") ? "MOBILE" : "PC";
 
-        // Solo cambia selectedAdvisorUser si es un asesor real; no vacía la vista de staff
         const sessUser = String((sess.usuario && sess.usuario.usuario) || "").toUpperCase();
-        if (!esStaff && sessUser) {
-          state.selectedAdvisorUser = sessUser;
+        if (sess.usuario && sessUser) {
+          asegurarUsuarioEnListaAsesores(sess.usuario);
         }
 
         if (res.cms) {
@@ -331,7 +412,7 @@
             if (!uKey) return;
             const existente = state.asesores.find(x => x.USUARIO === uKey);
             if (existente) {
-              if (a.nombre) existente.NOMBRE_PUBLICO = a.nombre;
+              if (a.nombre && !String(a.nombre).includes(".") && String(a.nombre).includes(" ")) existente.NOMBRE_PUBLICO = a.nombre;
               if (a.cargo) existente.RANGO_PUBLICO = a.cargo;
               if (a.sede) existente.SEDE = a.sede;
               if (a.celular) existente.CELULAR = a.celular;
@@ -547,18 +628,18 @@
         { SEDE: "ICA", DIRECCION_OFICIAL: "Av. San Martín #1415, Ica", TELEFONO_AGENCIA: "940 744 307", HORARIO_ATENCION: "Lun-Vie 8:30 AM - 6:00 PM | Sáb 9:00 AM - 1:00 PM", CIUDAD_ETIQUETA: "Ica", ESTADO: "ACTIVO" }
       ],
       asesores: [
-        { USUARIO: "HUGO.BERNALM", PUNTOS_SEMANA: 140, RACHA_DIAS: 5, MONEDAS: 1450, PROTECTORES: 1, INVENTARIO: [], EQUIPADO: { appBg: "", tema: "", iconPack: "", marco: "", anim: "", vip: false }, NOMBRE_PUBLICO: "Hugo Bernal", CARGO: "JEFE DE EQUIPO", RANGO_PUBLICO: "Jefe de Crédito Grupal", SEDE: "HUACHO", TIPO_CREDITO: "AMBOS", CELULAR: "904 073 986", GANCHO_PERSONAL: "¡Evaluación rápida en menos de 48h para tu grupo!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#ea580c", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "ANDREA.TORRESC", PUNTOS_SEMANA: 80, RACHA_DIAS: 3, NOMBRE_PUBLICO: "Andrea Torres", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Créditos Grupales", SEDE: "HUACHO", TIPO_CREDITO: "GRUPAL", CELULAR: "981 224 510", GANCHO_PERSONAL: "¡Arma tu grupo desde 3 emprendedoras y crece hoy!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#16a34a", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "FIORELLA.VILLACORTAS", PUNTOS_SEMANA: 60, RACHA_DIAS: 2, NOMBRE_PUBLICO: "Fiorella Villacorta", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Créditos Grupales", SEDE: "HUACHO", TIPO_CREDITO: "GRUPAL", CELULAR: "982 310 445", GANCHO_PERSONAL: "¡Cuotas catorcenales cómodas para tus socias!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#0284c7", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "MELISSA.CECILIANOA", PUNTOS_SEMANA: 160, RACHA_DIAS: 7, MONEDAS: 5200, PROTECTORES: 2, INVENTARIO: ["FRAME_FUEGO"], EQUIPADO: { appBg: "", tema: "", iconPack: "ICON_GATITOS", marco: "FRAME_FUEGO", anim: "", vip: false }, NOMBRE_PUBLICO: "Melissa Ceciliano", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "983 415 209", GANCHO_PERSONAL: "¡Créditos desde S/ 500 con o sin aval!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#059669", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "ABIGAIL.SANDOVALP", PUNTOS_SEMANA: 90, RACHA_DIAS: 4, NOMBRE_PUBLICO: "Abigail Sandoval", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "984 520 618", GANCHO_PERSONAL: "¡Surtir tu bodega o puesto nunca fue tan rápido!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#59B447", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "HEYDI.TALAVERANOJ", PUNTOS_SEMANA: 50, RACHA_DIAS: 2, NOMBRE_PUBLICO: "Heydi Talaverano", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "985 611 722", GANCHO_PERSONAL: "¡Pagos diarios, semanales o catorcenales a tu ritmo!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#15803d", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "HUGO.BERNALM", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, MONEDAS: 0, PROTECTORES: 0, INVENTARIO: [], EQUIPADO: { appBg: "", tema: "", iconPack: "", marco: "", anim: "", vip: false }, NOMBRE_PUBLICO: "Hugo Bernal", CARGO: "JEFE DE EQUIPO", RANGO_PUBLICO: "Jefe de Crédito Grupal", SEDE: "HUACHO", TIPO_CREDITO: "AMBOS", CELULAR: "904 073 986", GANCHO_PERSONAL: "¡Evaluación rápida en menos de 48h para tu grupo!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#ea580c", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "ANDREA.TORRESC", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Andrea Torres", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Créditos Grupales", SEDE: "HUACHO", TIPO_CREDITO: "GRUPAL", CELULAR: "981 224 510", GANCHO_PERSONAL: "¡Arma tu grupo desde 3 emprendedoras y crece hoy!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#16a34a", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "FIORELLA.VILLACORTAS", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Fiorella Villacorta", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Créditos Grupales", SEDE: "HUACHO", TIPO_CREDITO: "GRUPAL", CELULAR: "982 310 445", GANCHO_PERSONAL: "¡Cuotas catorcenales cómodas para tus socias!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#0284c7", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "MELISSA.CECILIANOA", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, MONEDAS: 0, PROTECTORES: 0, INVENTARIO: [], EQUIPADO: { appBg: "", tema: "", iconPack: "", marco: "", anim: "", vip: false }, NOMBRE_PUBLICO: "Melissa Ceciliano", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "983 415 209", GANCHO_PERSONAL: "¡Créditos desde S/ 500 con o sin aval!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#059669", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "ABIGAIL.SANDOVALP", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Abigail Sandoval", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "984 520 618", GANCHO_PERSONAL: "¡Surtir tu bodega o puesto nunca fue tan rápido!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#59B447", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "HEYDI.TALAVERANOJ", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Heydi Talaverano", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "985 611 722", GANCHO_PERSONAL: "¡Pagos diarios, semanales o catorcenales a tu ritmo!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#15803d", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
         { USUARIO: "ARACELLY.GRADOSR", NOMBRE_PUBLICO: "Aracelly Grados", CARGO: "ADMINISTRADOR", RANGO_PUBLICO: "Administradora de Agencia", SEDE: "HUACHO", TIPO_CREDITO: "AMBOS", CELULAR: "976 241 803", GANCHO_PERSONAL: "¡Te esperamos en Agencia Huacho!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ADMINISTRADOR", COLOR_TEMA: "#1e3a8a", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
         { USUARIO: "SUBZERO.SAENZ", NOMBRE_PUBLICO: "Subzero (Desarrollador)", CARGO: "SOPORTE TI", RANGO_PUBLICO: "Cuenta Desarrollador", SEDE: "HUACHO", TIPO_CREDITO: "AMBOS", CELULAR: "976 241 803", GANCHO_PERSONAL: "", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "PUBLICISTA", COLOR_TEMA: "#475569", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: false },
-        { USUARIO: "GUILLERMO.CORONELE", PUNTOS_SEMANA: 110, RACHA_DIAS: 4, NOMBRE_PUBLICO: "Guillermo Coronel", CARGO: "ASESOR", RANGO_PUBLICO: "Asesor de Negocios", SEDE: "HUARAZ", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "972 785 562", GANCHO_PERSONAL: "¡Atención directa en toda la ciudad de Huaraz!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#1e293b", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "YOVANA.GARCIAA", PUNTOS_SEMANA: 70, RACHA_DIAS: 3, NOMBRE_PUBLICO: "Yovana García", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUARAZ", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "943 812 301", GANCHO_PERSONAL: "¡Impulsa tu negocio en Huaraz hoy mismo!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#0f766e", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "GUILLERMO.CORONELE", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Guillermo Coronel", CARGO: "ASESOR", RANGO_PUBLICO: "Asesor de Negocios", SEDE: "HUARAZ", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "972 785 562", GANCHO_PERSONAL: "¡Atención directa en toda la ciudad de Huaraz!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#1e293b", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "YOVANA.GARCIAA", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Yovana García", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUARAZ", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "943 812 301", GANCHO_PERSONAL: "¡Impulsa tu negocio en Huaraz hoy mismo!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#0f766e", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
         { USUARIO: "SHEILA.POMAS", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Sheila Poma", CARGO: "ASESOR", RANGO_PUBLICO: "Asesora de Negocios", SEDE: "HUARAZ", TIPO_CREDITO: "INDIVIDUAL", CELULAR: "943 918 440", GANCHO_PERSONAL: "¡Efectivo al instante con requisitos simples!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#479937", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
-        { USUARIO: "MARISOL.BARRIOSP", PUNTOS_SEMANA: 60, RACHA_DIAS: 2, NOMBRE_PUBLICO: "Marisol Barrios", CARGO: "CAJERO", RANGO_PUBLICO: "Atención Agencia Ica", SEDE: "ICA", TIPO_CREDITO: "AMBOS", CELULAR: "940 744 307", GANCHO_PERSONAL: "¡Visítanos en Av. San Martín #1415, Ica!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#16a34a", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
+        { USUARIO: "MARISOL.BARRIOSP", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, NOMBRE_PUBLICO: "Marisol Barrios", CARGO: "CAJERO", RANGO_PUBLICO: "Atención Agencia Ica", SEDE: "ICA", TIPO_CREDITO: "AMBOS", CELULAR: "940 744 307", GANCHO_PERSONAL: "¡Visítanos en Av. San Martín #1415, Ica!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "ASESOR", COLOR_TEMA: "#16a34a", TIENE_LAMINA: false, RECIBE_PUBLICIDAD: true },
         { USUARIO: "CRISTHIAN.TRINIDADI", NOMBRE_PUBLICO: "Cristhian Trinidad", CARGO: "GERENTE", RANGO_PUBLICO: "Gerente General", SEDE: "HUACHO", TIPO_CREDITO: "AMBOS", CELULAR: "976 241 803", GANCHO_PERSONAL: "¡Respaldando a los emprendedores del Perú!", ESTADO_USUARIO: "HABILITADO", ROL_MARKETING: "GERENTE", COLOR_TEMA: "#14532d", TIENE_LAMINA: true, RECIBE_PUBLICIDAD: true }
       ],
       prompts: [
@@ -4127,7 +4208,10 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
         try {
           const res = await apiPost("loginDirectoSSO", { usuario: uClean });
           setLiveSession({ token: res.token, usuario: res.usuario });
+          asegurarUsuarioEnListaAsesores(res.usuario);
+          saveState();
           updateLiveBadge();
+          renderApp();
           if (modal) modal.classList.add("hidden");
           const _ar1 = document.getElementById("app-root"); if (_ar1) _ar1.style.display = "";
           trackGA("marketing_sso_login", { user_role: res.usuario.rolMarketing, sede: res.usuario.sede });
@@ -4181,7 +4265,19 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
         });
       }
 
-      const formLogin = document.getElementById("form-live-login");
+      const btnTogglePass = document.getElementById("btn-toggle-pass");
+      if (btnTogglePass) {
+        btnTogglePass.addEventListener("click", () => {
+          const inp = document.getElementById("live-pass");
+          const ico = document.getElementById("icon-toggle-pass");
+          if (!inp) return;
+          const show = inp.type === "password";
+          inp.type = show ? "text" : "password";
+          if (ico) { ico.setAttribute("data-lucide", show ? "eye-off" : "eye"); if (window.lucide) lucide.createIcons(); }
+        });
+      }
+
+            const formLogin = document.getElementById("form-live-login");
       const btnConn = document.getElementById("btn-live-sso-connect");
       if (formLogin) {
         formLogin.addEventListener("submit", async e => {
@@ -4195,7 +4291,10 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
           try {
             const res = await apiPost("loginUsuarioClave", { usuario: u, clave: p });
             setLiveSession({ token: res.token, usuario: res.usuario }, remember);
+            asegurarUsuarioEnListaAsesores(res.usuario);
+            saveState();
             updateLiveBadge();
+            renderApp();
             if (modal) modal.classList.add("hidden");
             const _ar2 = document.getElementById("app-root"); if (_ar2) _ar2.style.display = "";
             trackGA("marketing_password_login", { user_role: res.usuario.rolMarketing, sede: res.usuario.sede });
@@ -4214,6 +4313,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
       const existing = getLiveSession();
       const appRootEl = document.getElementById("app-root");
       if (existing && existing.token) {
+        if (existing.usuario) asegurarUsuarioEnListaAsesores(existing.usuario);
         if (modal) modal.classList.add("hidden");
         if (appRootEl) appRootEl.style.display = "";
         hydrateLiveDataFromServer().then(() => { updateLiveBadge(); renderApp(); });
@@ -4227,46 +4327,5 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
     renderApp();
   </script>
 
-  <!-- LOGIN OFICIAL CREDIBAN (USUARIO + CONTRASEÑA ENLAZADO A SCRIPT MAESTRO + SSO) -->
-  <div id="live-login-modal" class="fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-slate-950 to-slate-900 flex items-center justify-center p-4">
-    <form id="form-live-login" autocomplete="on" class="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
-      <div class="text-center space-y-1">
-        <div class="w-16 h-16 rounded-2xl bg-crediban-50 dark:bg-slate-800 border border-crediban-100 dark:border-slate-700 p-2 flex items-center justify-center mx-auto shadow-sm">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240" class="w-full h-full" aria-label="Logo CREDIBAN">
-            <g fill="#59B447">
-              <rect x="90" y="8" width="24" height="13" rx="6.5"/>
-              <rect x="71" y="31" width="61" height="13" rx="6.5"/>
-              <rect x="50" y="55" width="74" height="13" rx="6.5"/>
-              <rect x="31" y="79" width="75" height="13" rx="6.5"/>
-              <rect x="24" y="103" width="63" height="13" rx="6.5"/>
-              <rect x="37" y="128" width="24" height="13" rx="6.5"/>
-              <path d="M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 170 97 159 78 C154 69 149 62 143 55 Z"/>
-            </g>
-          </svg>
-        </div>
-        <h2 class="brand-serif text-xl font-bold tracking-tight text-crediban-600 dark:text-crediban-500">CREDIBAN</h2>
-        <p class="text-[11px] font-semibold text-slate-400">empieza a construir tus sueños · Marketing Studio</p>
-        <p class="text-xs text-slate-500 pt-1">Ingresa con tu usuario y clave corporativa</p>
-      </div>
-      <div class="space-y-3">
-        <div>
-          <label for="live-user" class="block text-xs font-bold mb-1">Usuario</label>
-          <input id="live-user" name="username" type="text" autocomplete="username" required placeholder="Ej. HUGO.BERNALM" class="w-full text-sm font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
-        </div>
-        <div>
-          <label for="live-pass" class="block text-xs font-bold mb-1">Contraseña</label>
-          <input id="live-pass" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
-        </div>
-        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
-          <input id="live-remember" type="checkbox" checked class="rounded text-crediban-500 focus:ring-crediban-500" />
-          <span>Recordar mi sesión en este dispositivo</span>
-        </label>
-        <button type="submit" id="btn-live-sso-connect" class="w-full py-3 rounded-xl bg-crediban-500 hover:bg-crediban-600 text-white text-xs font-extrabold shadow transition">🔐 Ingresar al Portal</button>
-      </div>
-      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 min-h-[20px]">
-        <p id="live-login-msg" class="text-[11px] font-bold text-rose-600 text-center"></p>
-      </div>
-    </form>
-  </div>
 </body>
 </html>
