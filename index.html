@@ -337,17 +337,41 @@
       return json;
     }
 
+    function mapRolServidorAUI(rolSrv) {
+      const r = String(rolSrv || "").toUpperCase();
+      if (r === "GERENTE") return "GERENCIA";
+      if (r === "PUBLICISTA") return "PUBLICISTA";
+      return "ASESOR";
+    }
+
+    function aplicarRolInicialDeSesion(uObj) {
+      if (!uObj) return;
+      const uiRol = mapRolServidorAUI(uObj.rolMarketing);
+      state.activeRole = uiRol;
+      state.viewMode = (uiRol === "ASESOR") ? "MOBILE" : "PC";
+    }
+
     function aplicarVisibilidadPorRol() {
       const s = getLiveSession();
       const navRoles = document.getElementById("role-switcher-nav");
       const btnView = document.getElementById("btn-view-mode");
+      const btnGerencia = navRoles ? navRoles.querySelector('[data-role="GERENCIA"]') : null;
       const rolReal = (s && s.usuario && s.usuario.rolMarketing) ? String(s.usuario.rolMarketing).toUpperCase() : "";
-      const esStaffAutorizado = Boolean(s && s.token && ["GERENTE", "PUBLICISTA"].includes(rolReal));
+      const esGerente = Boolean(s && s.token && rolReal === "GERENTE");
+      const esPublicista = Boolean(s && s.token && rolReal === "PUBLICISTA");
+      const esStaffAutorizado = esGerente || esPublicista;
+
       if (navRoles) navRoles.style.display = esStaffAutorizado ? "" : "none";
       if (btnView) btnView.style.display = esStaffAutorizado ? "" : "none";
+      // Publicista NO ve la pestaña de Gerencia (solo Asesor y Publicista)
+      if (btnGerencia) btnGerencia.style.display = esGerente ? "" : "none";
+
       if (!esStaffAutorizado && state.activeRole !== "ASESOR") {
         state.activeRole = "ASESOR";
         state.viewMode = "MOBILE";
+      } else if (esPublicista && state.activeRole === "GERENCIA") {
+        state.activeRole = "PUBLICISTA";
+        state.viewMode = "PC";
       }
     }
 
@@ -390,9 +414,15 @@
       try {
         const res = await apiPost("getInitialData", {});
         const rol = (res.rol || (sess.usuario && sess.usuario.rolMarketing) || "ASESOR").toUpperCase();
-        const esStaff = (rol === "GERENTE" || rol === "PUBLICISTA");
-        state.activeRole = esStaff ? rol : "ASESOR";
-        state.viewMode = (state.activeRole === "ASESOR") ? "MOBILE" : "PC";
+        if (sess.usuario) sess.usuario.rolMarketing = rol;
+        const uiRol = mapRolServidorAUI(rol);
+        if (uiRol === "ASESOR") {
+          state.activeRole = "ASESOR";
+          state.viewMode = "MOBILE";
+        } else if (uiRol === "PUBLICISTA" && state.activeRole === "GERENCIA") {
+          state.activeRole = "PUBLICISTA";
+          state.viewMode = "PC";
+        }
 
         const sessUser = String((sess.usuario && sess.usuario.usuario) || "").toUpperCase();
         if (sess.usuario && sessUser) {
@@ -415,7 +445,7 @@
               if (a.nombre && !String(a.nombre).includes(".") && String(a.nombre).includes(" ")) existente.NOMBRE_PUBLICO = a.nombre;
               if (a.cargo) existente.RANGO_PUBLICO = a.cargo;
               if (a.sede) existente.SEDE = a.sede;
-              if (a.celular) existente.CELULAR = a.celular;
+              if (a.celular && !String(a.celular).includes("/") && !String(a.celular).includes(":")) existente.CELULAR = a.celular;
               if (a.tipoCredito) existente.TIPO_CREDITO = a.tipoCredito;
               if (a.estadoUsuario) existente.ESTADO_USUARIO = a.estadoUsuario;
             } else {
@@ -450,7 +480,7 @@
           rawEnt.forEach(e => {
             const fid = String(e.idFileDrive || "").trim();
             const esTend = String(e.alcance || "PERSONAL").toUpperCase() !== "PERSONAL";
-            const uItem = String(e.usuario || sessUser || "TODOS").toUpperCase();
+            const uItem = esTend ? "TODOS" : String(e.usuario || "").toUpperCase();
             const itemObj = {
               ID_ENTREGA: e.idEntrega || ("ENT-" + fid),
               ID_CAMPANA: e.idCampana || "CAMP-NAV-2026",
@@ -4209,6 +4239,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
           const res = await apiPost("loginDirectoSSO", { usuario: uClean });
           setLiveSession({ token: res.token, usuario: res.usuario });
           asegurarUsuarioEnListaAsesores(res.usuario);
+          aplicarRolInicialDeSesion(res.usuario);
           saveState();
           updateLiveBadge();
           renderApp();
@@ -4292,6 +4323,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
             const res = await apiPost("loginUsuarioClave", { usuario: u, clave: p });
             setLiveSession({ token: res.token, usuario: res.usuario }, remember);
             asegurarUsuarioEnListaAsesores(res.usuario);
+            aplicarRolInicialDeSesion(res.usuario);
             saveState();
             updateLiveBadge();
             renderApp();
@@ -4313,7 +4345,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
       const existing = getLiveSession();
       const appRootEl = document.getElementById("app-root");
       if (existing && existing.token) {
-        if (existing.usuario) asegurarUsuarioEnListaAsesores(existing.usuario);
+        if (existing.usuario) { asegurarUsuarioEnListaAsesores(existing.usuario); aplicarRolInicialDeSesion(existing.usuario); }
         if (modal) modal.classList.add("hidden");
         if (appRootEl) appRootEl.style.display = "";
         hydrateLiveDataFromServer().then(() => { updateLiveBadge(); renderApp(); });
