@@ -414,13 +414,19 @@
       try {
         const res = preloadedRes || await apiPost("getInitialData", { modoLigero: true });
         const rol = (res.rol || (sess.usuario && sess.usuario.rolMarketing) || "ASESOR").toUpperCase();
-        if (sess.usuario) sess.usuario.rolMarketing = rol;
+        if (sess.usuario) {
+          sess.usuario.rolMarketing = rol;
+          setLiveSession(sess);
+        }
         const uiRol = mapRolServidorAUI(rol);
         if (uiRol === "ASESOR") {
           state.activeRole = "ASESOR";
           state.viewMode = "MOBILE";
-        } else if (uiRol === "PUBLICISTA" && state.activeRole === "GERENCIA") {
+        } else if (uiRol === "PUBLICISTA" && state.activeRole !== "PUBLICISTA") {
           state.activeRole = "PUBLICISTA";
+          state.viewMode = "PC";
+        } else if (uiRol === "GERENCIA" && state.activeRole === "ASESOR") {
+          state.activeRole = "GERENCIA";
           state.viewMode = "PC";
         }
 
@@ -515,6 +521,31 @@
               if (!state.tiendaCatalogo.some(x => x.id === it.id)) {
                 state.tiendaCatalogo.unshift(Object.assign({ svgKey: "sparklesSvg", customCreated: true }, it));
               }
+            });
+          }
+          // Sincronizar estado HABILITADO / DESHABILITADO real desde Script Maestro (quita inhabilitados de la Liga)
+          if (Array.isArray(res.tiendaYLiga.usuariosActivos) && res.tiendaYLiga.usuariosActivos.length) {
+            const activosSet = new Set(res.tiendaYLiga.usuariosActivos.map(u => String(u.usuario || "").toUpperCase()));
+            state.asesores.forEach(a => {
+              a.ESTADO_USUARIO = activosSet.has(String(a.USUARIO || "").toUpperCase()) ? "HABILITADO" : "DESHABILITADO";
+            });
+            res.tiendaYLiga.usuariosActivos.forEach(u => {
+              const uKey = String(u.usuario || "").toUpperCase();
+              if (!uKey || state.asesores.some(a => a.USUARIO === uKey)) return;
+              state.asesores.push({
+                USUARIO: uKey, NOMBRE_PUBLICO: u.nombre || uKey, RANGO_PUBLICO: u.cargo || "Asesor de Negocios",
+                SEDE: u.sede || "HUACHO", TIPO_CREDITO: "INDIVIDUAL", CELULAR: u.celular || "",
+                ESTADO_USUARIO: "HABILITADO", RECIBE_PUBLICIDAD: uKey !== "SUBZERO.SAENZ",
+                COLOR_TEMA: "#59B447", PUNTOS_SEMANA: 0, RACHA_DIAS: 0, MONEDAS: 0, PROTECTORES: 0,
+                INVENTARIO: [], EQUIPADO: { appBg: "", tema: "", iconPack: "", marco: "", anim: "", vip: false }
+              });
+            });
+          }
+          if (res.adminData && Array.isArray(res.adminData.publicistas)) {
+            const pubSet = new Set(res.adminData.publicistas.map(p => String(p.usuario || "").toUpperCase()));
+            state.asesores.forEach(a => {
+              if (pubSet.has(a.USUARIO)) a.ROL_MARKETING = "PUBLICISTA";
+              else if (a.ROL_MARKETING === "PUBLICISTA") a.ROL_MARKETING = "ASESOR";
             });
           }
           if (Array.isArray(res.tiendaYLiga.liga)) {
@@ -4188,7 +4219,18 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
         showToast("Puntos semanales reiniciados a 0 XP para nueva semana", "info");
       });
       document.querySelectorAll(".sede-input").forEach(inp => inp.addEventListener("change", e => { const s = getSedeObj(e.target.dataset.sede); if (s) { s[e.target.dataset.sedeField] = e.target.value; saveState(); showToast(`Sede ${s.SEDE} actualizada`, "success"); } }));
-      document.querySelectorAll(".gerencia-role-sel").forEach(sel => sel.addEventListener("change", e => { const a = getAsesor(e.target.dataset.roleUser); if (a) { a.ROL_MARKETING = e.target.value; saveState(); showToast(`Rol actualizado`, "info"); } }));
+      document.querySelectorAll(".gerencia-role-sel").forEach(sel => sel.addEventListener("change", async e => {
+        const uTarget = e.target.dataset.roleUser;
+        const nuevoRol = e.target.value;
+        const a = getAsesor(uTarget);
+        if (a) { a.ROL_MARKETING = nuevoRol; saveState(); }
+        try {
+          const r = await apiPost("designarPublicista", { usuarioObjetivo: uTarget, activar: nuevoRol === "PUBLICISTA" });
+          showToast(`✅ ${r.message || "Rol guardado en CONFIG_ROLES"}`, "success");
+        } catch (err) {
+          showToast("⚠️ Error guardando rol: " + err.message, "warn");
+        }
+      }));
       document.querySelectorAll("[data-toggle-estado]").forEach(btn => btn.addEventListener("click", () => { const a = getAsesor(btn.dataset.toggleEstado); if (a) { a.ESTADO_USUARIO = a.ESTADO_USUARIO === "HABILITADO" ? "DESHABILITADO" : "HABILITADO"; saveState(); renderApp(); showToast(`${a.NOMBRE_PUBLICO}: ${a.ESTADO_USUARIO}`, "info"); } }));
     }
 
