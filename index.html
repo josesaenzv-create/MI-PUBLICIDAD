@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CREDIBAN Marketing Studio v2.3 — Carrusel, Preview Visual y Modo Tarea</title>
+  <title>CREDIBAN · Marketing Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 240'%3E%3Cg fill='%23FFFFFF'%3E%3Crect x='90' y='8' width='24' height='13' rx='6.5'/%3E%3Crect x='71' y='31' width='61' height='13' rx='6.5'/%3E%3Crect x='50' y='55' width='74' height='13' rx='6.5'/%3E%3Crect x='31' y='79' width='75' height='13' rx='6.5'/%3E%3Crect x='24' y='103' width='63' height='13' rx='6.5'/%3E%3Crect x='37' y='128' width='24' height='13' rx='6.5'/%3E%3Cpath d='M143 55 C141 78 130 95 111 107 C96 117 81 122 72 134 C62 147 63 166 70 181 C76 195 87 208 97 216 C107 201 118 189 131 177 C144 166 157 156 164 141 C173 123 170 97 159 78 C154 69 149 62 143 55 Z'/%3E%3C/g%3E%3C/svg%3E">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -595,7 +596,9 @@
       carouselIdxTendencias: 0,
       carouselIdxPersonal: 0,
       tendenciaCat: "TODAS",
-      gestorCarpetaSel: "HUGO.BERNALM",
+      gestorCarpetaSel: "TENDENCIAS",
+      gestorFilterSede: "TODAS_SEDES",
+      gestorFilterCredito: "TODOS",
       fichasSedeTab: "HUACHO",
       // IA Prompt Generator State
       iaModo: "COPIAS_ASESORES",        // PLANTILLA_BASE | COPIAS_ASESORES
@@ -968,6 +971,50 @@
     function escapeHtml(str) {
       return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
+    const _driveImgDataUrlCache = new Map();
+    const _driveImgInFlight = new Map();
+
+    window.cargarImagenDriveFallback = async function(imgEl) {
+      if (!imgEl || imgEl.dataset.fbTried === "1") return;
+      imgEl.dataset.fbTried = "1";
+      const src = imgEl.getAttribute("src") || "";
+      const m = src.match(/[?&]id=([^&]+)/);
+      if (!m || !m[1]) {
+        if (imgEl.dataset.bankiFallback === "1") {
+          imgEl.style.display = "none";
+          if (imgEl.nextElementSibling) imgEl.nextElementSibling.style.display = "flex";
+        }
+        return;
+      }
+      const fid = m[1];
+      if (_driveImgDataUrlCache.has(fid)) {
+        imgEl.src = _driveImgDataUrlCache.get(fid);
+        return;
+      }
+      try {
+        let p = _driveImgInFlight.get(fid);
+        if (!p) {
+          const sess = typeof getLiveSession === "function" ? getLiveSession() : null;
+          const u = (sess && sess.usuario && sess.usuario.usuario) || state.selectedAdvisorUser || "";
+          p = apiPost("obtenerImagenRapida", { idArchivo: fid, usuario: u })
+            .then(r => (r && r.dataUrl) ? r.dataUrl : "")
+            .catch(() => "")
+            .finally(() => _driveImgInFlight.delete(fid));
+          _driveImgInFlight.set(fid, p);
+        }
+        const dataUrl = await p;
+        if (dataUrl) {
+          _driveImgDataUrlCache.set(fid, dataUrl);
+          imgEl.src = dataUrl;
+          return;
+        }
+      } catch (e) {}
+      if (imgEl.dataset.bankiFallback === "1") {
+        imgEl.style.display = "none";
+        if (imgEl.nextElementSibling) imgEl.nextElementSibling.style.display = "flex";
+      }
+    };
+
     function toSmallThumbUrl(url) {
       if (!url || !String(url).includes("drive.google.com/thumbnail")) return url;
       return String(url).replace(/sz=w\d+/i, "sz=w240");
@@ -1253,7 +1300,7 @@
       const thumbsHtml = items.map((item, idx) => {
         const pRef = getPrompt(item.ID_CAMPANA);
         const thumbSrc = item.CUSTOM_IMAGE || renderPosterDataUrl(asesor, item.TITULO_CAMPANA, item.TIPO_CREDITO, item.ESTILO_VISUAL || pRef.ESTILO_VISUAL);
-        return `<button type="button" data-carousel-jump="${idxKey}" data-index="${idx}" class="flex-shrink-0 w-20 sm:w-24 rounded-xl overflow-hidden border-2 transition-all ${idx === curIdx ? 'border-crediban-500 ring-2 ring-crediban-500/30 scale-105' : 'border-transparent opacity-65 hover:opacity-100'}"><img loading="lazy" decoding="async" src="${thumbSrc}" alt="${escapeHtml(item.TITULO_CAMPANA)}" class="w-full h-24 sm:h-28 object-cover" /></button>`;
+        return `<button type="button" data-carousel-jump="${idxKey}" data-index="${idx}" class="flex-shrink-0 w-20 sm:w-24 rounded-xl overflow-hidden border-2 transition-all ${idx === curIdx ? 'border-crediban-500 ring-2 ring-crediban-500/30 scale-105' : 'border-transparent opacity-65 hover:opacity-100'}"><img loading="lazy" decoding="async" src="${thumbSrc}" alt="${escapeHtml(item.TITULO_CAMPANA)}" class="w-full h-24 sm:h-28 object-cover" onerror="window.cargarImagenDriveFallback(this)" /></button>`;
       }).join("");
 
       return `
@@ -1261,7 +1308,7 @@
           <div class="grid grid-cols-1 ${state.viewMode === 'MOBILE' ? '' : 'lg:grid-cols-12'}">
             <div class="${state.viewMode === 'MOBILE' ? '' : 'lg:col-span-6'} bg-slate-100 dark:bg-slate-950/60 p-4 sm:p-6 flex flex-col items-center justify-center relative">
               <div class="w-full max-w-sm relative rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-slate-800 bg-white">
-                <img loading="lazy" decoding="async" src="${imgSrc}" alt="${escapeHtml(current.TITULO_CAMPANA)}" class="w-full h-auto object-cover" />
+                <img decoding="async" src="${imgSrc}" alt="${escapeHtml(current.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-auto min-h-[240px] object-cover bg-slate-100 dark:bg-slate-800" />
                 ${items.length > 1 ? `
                   <button type="button" data-carousel-nav="${idxKey}" data-dir="-1" aria-label="Anterior" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-lg transition"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
                   <button type="button" data-carousel-nav="${idxKey}" data-dir="1" aria-label="Siguiente" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-lg transition"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
@@ -1661,7 +1708,7 @@
                     <div class="flex items-center justify-between gap-2">
                       <div class="flex items-center gap-2.5">
                         <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white p-1 shadow-lg ring-2 ${moodCfg.ring} overflow-hidden flex-shrink-0 ${moodCfg.anim}">
-                          <img loading="lazy" decoding="async" src="${moodCfg.img}" alt="Banki ${mood}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="w-full h-full object-cover rounded-full" /><span style="display:none" class="w-full h-full items-center justify-center text-2xl font-black text-crediban-600">🦜</span>
+                          <img loading="lazy" decoding="async" src="${moodCfg.img}" alt="Banki ${mood}" data-banki-fallback="1" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-full object-cover rounded-full" /><span style="display:none" class="w-full h-full items-center justify-center text-2xl font-black text-crediban-600">🦜</span>
                         </div>
                         <div class="flex items-center gap-2">
                           <span class="text-6xl font-black leading-none tracking-tighter drop-shadow">${racha}</span>
@@ -2658,9 +2705,24 @@
                 <p class="text-[11px] text-slate-500">Revisa en miniatura lo que verá el asesor en su carrusel y elimina lo que ya no corresponda.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <select id="pub-folder-explorer-sel" class="text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5">
-                  <option value="TENDENCIAS" ${state.gestorCarpetaSel === 'TENDENCIAS' ? 'selected' : ''}>🔥 Carpeta Tendencias / Generales</option>
-                  ${state.asesores.filter(a => a.RECIBE_PUBLICIDAD !== false).map(a => `<option value="${a.USUARIO}" ${state.gestorCarpetaSel === a.USUARIO ? 'selected' : ''}>📁 ${a.NOMBRE_PUBLICO} (${a.SEDE})</option>`).join("")}
+                <select id="filter-gestor-sede" class="text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+                  <option value="TODAS_SEDES" ${state.gestorFilterSede === 'TODAS_SEDES' ? 'selected' : ''}>📍 Todas las Sedes</option>
+                  ${state.sedes.map(s => `<option value="${s.SEDE}" ${state.gestorFilterSede === s.SEDE ? 'selected' : ''}>📍 ${s.SEDE}</option>`).join("")}
+                  <option value="TODAS" ${state.gestorFilterSede === 'TODAS' ? 'selected' : ''}>🏢 Gerencia (TODAS)</option>
+                </select>
+                <select id="filter-gestor-credito" class="text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+                  <option value="TODOS" ${state.gestorFilterCredito === 'TODOS' ? 'selected' : ''}>💳 Todos</option>
+                  <option value="INDIVIDUAL" ${state.gestorFilterCredito === 'INDIVIDUAL' ? 'selected' : ''}>👤 Individual</option>
+                  <option value="GRUPAL" ${state.gestorFilterCredito === 'GRUPAL' ? 'selected' : ''}>👥 Grupal</option>
+                  <option value="AMBOS" ${state.gestorFilterCredito === 'AMBOS' ? 'selected' : ''}>⭐ Ambos</option>
+                </select>
+                <select id="pub-folder-explorer-sel" class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5">
+                  <option value="TENDENCIAS" ${state.gestorCarpetaSel === 'TENDENCIAS' ? 'selected' : ''}>🔥 01_TENDENCIAS_GENERALES</option>
+                  ${state.asesores
+                    .filter(a => a.ESTADO_USUARIO === 'HABILITADO' && a.RECIBE_PUBLICIDAD !== false
+                      && (state.gestorFilterSede === 'TODAS_SEDES' || a.SEDE === state.gestorFilterSede)
+                      && (state.gestorFilterCredito === 'TODOS' || a.TIPO_CREDITO === state.gestorFilterCredito || (state.gestorFilterCredito !== 'AMBOS' && a.TIPO_CREDITO === 'AMBOS')))
+                    .map(a => `<option value="${a.USUARIO}" ${state.gestorCarpetaSel === a.USUARIO ? 'selected' : ''}>📁 ${a.NOMBRE_PUBLICO} (${a.SEDE} · ${a.TIPO_CREDITO})</option>`).join("")}
                 </select>
                 <button type="button" id="btn-preview-como-asesor" class="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-crediban-500 text-white text-xs font-bold flex items-center gap-1.5">
                   <i data-lucide="eye" class="w-3.5 h-3.5"></i> Preview Asesor
@@ -2674,7 +2736,7 @@
                 return `
                   <div class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/60 flex flex-col">
                     <div class="relative aspect-[4/5] bg-white">
-                      <img loading="lazy" decoding="async" src="${imgSrc}" alt="${escapeHtml(f.TITULO_CAMPANA)}" class="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src="${toSmallThumbUrl(imgSrc)}" alt="${escapeHtml(f.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-full object-cover bg-slate-100 dark:bg-slate-800" />
                       <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">📲 ${f.COMPARTIDOS} envíos</span>
                     </div>
                     <div class="p-3 space-y-2 flex-1 flex flex-col">
@@ -3922,6 +3984,10 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
       // Visual folder explorer + Live Advisor Preview Modal
       const folderSel = document.getElementById("pub-folder-explorer-sel");
       if (folderSel) folderSel.addEventListener("change", e => { state.gestorCarpetaSel = e.target.value; renderApp(); });
+      const fSede = document.getElementById("filter-gestor-sede");
+      if (fSede) fSede.addEventListener("change", e => { state.gestorFilterSede = e.target.value; renderApp(); });
+      const fCred = document.getElementById("filter-gestor-credito");
+      if (fCred) fCred.addEventListener("change", e => { state.gestorFilterCredito = e.target.value; renderApp(); });
 
       const btnPrevFolder = document.getElementById("btn-preview-como-asesor");
       if (btnPrevFolder) btnPrevFolder.addEventListener("click", () => {
