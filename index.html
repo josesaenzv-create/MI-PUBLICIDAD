@@ -504,7 +504,9 @@
               ID_ENTREGA: e.idEntrega || ("ENT-" + fid),
               ID_CAMPANA: e.idCampana || "CAMP-NAV-2026",
               TITULO_CAMPANA: e.tituloCampana || e.nombreArchivo || "Pieza CREDIBAN",
-              TIPO_CREDITO: "AMBOS",
+              TIPO_CREDITO: /\[GRUPAL\]|\bGRUPAL\b/i.test(String(e.tituloCampana || "") + " " + String(e.nombreArchivo || ""))
+                ? "GRUPAL"
+                : (/\[INDIVIDUAL\]|\bINDIVIDUAL(ES)?\b/i.test(String(e.tituloCampana || "") + " " + String(e.nombreArchivo || "")) ? "INDIVIDUAL" : "AMBOS"),
               ES_TENDENCIA: esTend,
               CATEGORIA_TENDENCIA: esTend ? "CIVICA" : "",
               USUARIO: uItem,
@@ -515,6 +517,9 @@
               ID_FILE_DRIVE: fid,
               ESTILO_VISUAL: "navidad",
               COMPARTIDOS: 0,
+              FECHA_SUBIDA: e.fechaSubida || "",
+              OCULTO: !!e.oculto,
+              PERMANENTE: !!e.permanente,
               FECHA_SUBIDA: "En vivo · Drive"
             };
             byKey.set(fid || itemObj.ID_ENTREGA, itemObj);
@@ -608,6 +613,9 @@
       gestorCarpetaSel: "TENDENCIAS",
       gestorFilterSede: "TODAS_SEDES",
       gestorFilterCredito: "TODOS",
+      gestorEstadoTab: "ACTIVAS",       // ACTIVAS | ARCHIVADAS
+      gestorSearch: "",
+      gestorKeywordChip: "TODAS",
       pubUploadForm: {
         sedeFilter: "TODAS_SEDES",
         destino: "TENDENCIA",
@@ -615,7 +623,8 @@
         tipoCredito: "AMBOS",
         loteExistente: "__NUEVO__",
         titulo: "",
-        copy: ""
+        copy: "",
+        permanente: false
       },
       fichasSedeTab: "HUACHO",
       // IA Prompt Generator State
@@ -1399,6 +1408,75 @@
       `;
     }
 
+    function limpiarTituloCampana(tit) {
+      return String(tit || "Campaña CREDIBAN")
+        .replace(/\s*\[(AMBOS|GRUPAL|INDIVIDUAL)\]\s*/gi, " ")
+        .replace(/\s*\(#\d+\)\s*/g, " ")
+        .replace(/\s{2,}/g, " ")
+        .trim() || "Campaña CREDIBAN";
+    }
+
+    function parseFechaSubida(raw) {
+      if (!raw) return null;
+      const s = String(raw).trim();
+      const dIso = new Date(s);
+      if (!isNaN(dIso.getTime()) && /\d{4}-\d{2}-\d{2}/.test(s)) return dIso;
+      const m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+      return !isNaN(dIso.getTime()) ? dIso : null;
+    }
+
+    function evaluarVigenciaPieza(e) {
+      const DIAS_VIGENCIA = 30;
+      const estaOculta = Boolean(e && e.OCULTO);
+      const esPermanente = Boolean(e && e.PERMANENTE);
+      const d = parseFechaSubida(e && e.FECHA_SUBIDA);
+      let dias = 0;
+      if (d) {
+        dias = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+      }
+      const diasRestantes = Math.max(0, DIAS_VIGENCIA - dias);
+      const estaVencida = !esPermanente && dias > DIAS_VIGENCIA;
+      const visibleAsesor = !estaOculta && !estaVencida;
+      return { estaOculta, esPermanente, dias, diasRestantes, estaVencida, visibleAsesor };
+    }
+
+    function detectarIconoCampana(txt) {
+      const s = String(txt || "").toLowerCase();
+      if (/navid|panet|papa noel|noel|nochebuena|regalo/.test(s)) return "🎄";
+      if (/a[ñn]o nuevo|2027|fin de a[ñn]o|brindis/.test(s)) return "🎆";
+      if (/escol|coleg|clases|utiles/.test(s)) return "📚";
+      if (/madre|mam[aá]/.test(s)) return "💐";
+      if (/padre|pap[aá]/.test(s)) return "👔";
+      if (/patri|28 de julio|per[uú]/.test(s)) return "🇵🇪";
+      if (/cumple/.test(s)) return "🎂";
+      if (/pago|yape|plin|bcp|cuenta|transfer/.test(s)) return "💳";
+      if (/cobro|cuota|puntual|recordatorio/.test(s)) return "🔔";
+      if (/grupal/.test(s)) return "👥";
+      if (/individual|negocio|bodega|comercio/.test(s)) return "👤";
+      return "📣";
+    }
+
+    function extraerChipsPalabrasClave(lista) {
+      const temas = [
+        { id: "navidad", label: "Navidad", icon: "🎄", rx: /navid|panet|canasta|nochebuena/i },
+        { id: "anio_nuevo", label: "Año Nuevo", icon: "🎆", rx: /a[ñn]o nuevo|fin de a[ñn]o|2027/i },
+        { id: "escolar", label: "Escolar", icon: "📚", rx: /escol|coleg|clases/i },
+        { id: "madre", label: "Día Madre", icon: "💐", rx: /madre|mam[aá]/i },
+        { id: "cumpleanos", label: "Cumpleaños", icon: "🎂", rx: /cumple/i },
+        { id: "pagos", label: "Medios Pago", icon: "💳", rx: /pago|yape|plin|cuenta/i },
+        { id: "cobro", label: "Cobro", icon: "🔔", rx: /cobro|cuota|puntual/i },
+        { id: "grupal", label: "Grupal", icon: "👥", rx: /grupal/i },
+        { id: "individual", label: "Individual", icon: "👤", rx: /individual/i }
+      ];
+      const out = [];
+      temas.forEach(t => {
+        const cnt = lista.filter(e => t.rx.test(String(e.TITULO_CAMPANA || "") + " " + String(e.NOMBRE_ARCHIVO || "") + " " + String(e.TIPO_CREDITO || ""))).length;
+        if (cnt > 0) out.push({ ...t, count: cnt });
+      });
+      return out;
+    }
+
     function renderAsesorService() {
       const activeAdvisors = state.asesores.filter(a => a.ESTADO_USUARIO === "HABILITADO" && a.RECIBE_PUBLICIDAD !== false);
       let asesor = activeAdvisors.find(a => a.USUARIO === state.selectedAdvisorUser) || activeAdvisors[0];
@@ -1406,13 +1484,15 @@
       const sedeInfo = getSedeObj(asesor.SEDE);
 
       const tendenciasTodas = state.entregables.filter(ent => {
+        const vig = evaluarVigenciaPieza(ent);
+        if (!vig.visibleAsesor) return false;
         const coincideSede = ent.SEDE === "TODAS" || ent.SEDE === asesor.SEDE;
         const coincideCredito = asesor.TIPO_CREDITO === "AMBOS" || ent.TIPO_CREDITO === "AMBOS" || ent.TIPO_CREDITO === asesor.TIPO_CREDITO;
         const esGenerico = (!ent.USUARIO || ent.USUARIO === "TODOS" || ent.USUARIO === "GENERAL");
         return ent.ES_TENDENCIA && esGenerico && coincideSede && coincideCredito;
       });
       const tendencias = tendenciasTodas.filter(ent => state.tendenciaCat === "TODAS" || (ent.CATEGORIA_TENDENCIA || "CIVICA") === state.tendenciaCat);
-      const misPublicidades = state.entregables.filter(ent => ent.USUARIO === asesor.USUARIO);
+      const misPublicidades = state.entregables.filter(ent => ent.USUARIO === asesor.USUARIO && evaluarVigenciaPieza(ent).visibleAsesor);
       const misSolicitudes = state.solicitudes.filter(s => s.USUARIO === asesor.USUARIO);
 
       const tabs = [
@@ -2615,18 +2695,63 @@
 
     function renderPubSubirCarpetas() {
       if (!state.pubUploadForm) {
-        state.pubUploadForm = { sedeFilter: "TODAS_SEDES", destino: "TENDENCIA", catTendencia: "CIVICA", tipoCredito: "AMBOS", loteExistente: "__NUEVO__", titulo: "", copy: "" };
+        state.pubUploadForm = { sedeFilter: "TODAS_SEDES", destino: "TENDENCIA", catTendencia: "CIVICA", tipoCredito: "AMBOS", loteExistente: "__NUEVO__", titulo: "", copy: "", permanente: false };
       }
       const uf = state.pubUploadForm;
       const baseFilesInFolder = state.gestorCarpetaSel === "TENDENCIAS"
         ? state.entregables.filter(e => e.ES_TENDENCIA)
         : state.entregables.filter(e => e.USUARIO === state.gestorCarpetaSel);
-      const filesInFolder = baseFilesInFolder.filter(e => {
-        if (!state.gestorFilterCredito || state.gestorFilterCredito === "TODOS") return true;
-        const tc = String(e.TIPO_CREDITO || "AMBOS").toUpperCase();
-        if (state.gestorFilterCredito === "AMBOS") return tc === "AMBOS";
-        return tc === state.gestorFilterCredito || tc === "AMBOS";
+
+      const activasCount = baseFilesInFolder.filter(e => evaluarVigenciaPieza(e).visibleAsesor).length;
+      const archivadasCount = baseFilesInFolder.length - activasCount;
+      const estadoTab = state.gestorEstadoTab || "ACTIVAS";
+
+      // Filtrado por pestaña (Activas vs Archivadas/Ocultas)
+      const filesByEstado = baseFilesInFolder.filter(e => {
+        const vig = evaluarVigenciaPieza(e);
+        return estadoTab === "ACTIVAS" ? vig.visibleAsesor : !vig.visibleAsesor;
       });
+
+      // Chips inteligentes de palabras clave (auto-detectadas con íconos y contadores)
+      const keywordChips = extraerChipsPalabrasClave(filesByEstado);
+
+      // Filtrado por Tipo de Crédito + Chip de Palabra Clave + Barra de Búsqueda en vivo
+      const searchNorm = String(state.gestorSearch || "").trim().toLowerCase();
+      const chipSel = state.gestorKeywordChip || "TODAS";
+      const chipObj = keywordChips.find(c => c.id === chipSel);
+
+      const filesInFolder = filesByEstado.filter(e => {
+        if (state.gestorFilterCredito && state.gestorFilterCredito !== "TODOS") {
+          const tc = String(e.TIPO_CREDITO || "AMBOS").toUpperCase();
+          if (state.gestorFilterCredito === "AMBOS" ? tc !== "AMBOS" : (tc !== state.gestorFilterCredito && tc !== "AMBOS")) return false;
+        }
+        const hay = (String(e.TITULO_CAMPANA || "") + " " + String(e.NOMBRE_ARCHIVO || "") + " " + String(e.TIPO_CREDITO || "") + " " + String(e.COPY_PERSONALIZADO || "")).toLowerCase();
+        if (chipObj && !chipObj.rx.test(hay)) return false;
+        if (searchNorm && !hay.includes(searchNorm)) return false;
+        return true;
+      });
+
+      // Agrupar piezas visibles por Campaña / Lote para evitar listas interminables
+      const gruposMap = new Map();
+      filesInFolder.forEach((f, idxInFolder) => {
+        const baseTit = limpiarTituloCampana(f.TITULO_CAMPANA);
+        const key = (f.ID_CAMPANA || baseTit) + "||" + baseTit.toUpperCase();
+        if (!gruposMap.has(key)) {
+          gruposMap.set(key, {
+            key,
+            idCampana: f.ID_CAMPANA || ("CAMP-" + Date.now()),
+            tituloLimpio: baseTit,
+            icono: detectarIconoCampana(baseTit + " " + f.TIPO_CREDITO),
+            tipoCredito: f.TIPO_CREDITO || "AMBOS",
+            copy: f.COPY_PERSONALIZADO || "",
+            destino: f.ES_TENDENCIA ? "TENDENCIA" : f.USUARIO,
+            items: []
+          });
+        }
+        gruposMap.get(key).items.push({ item: f, idxInFolder });
+      });
+      const gruposLotes = Array.from(gruposMap.values());
+
       const previewAsesor = state.gestorCarpetaSel === "TENDENCIAS" ? state.asesores[0] : getAsesor(state.gestorCarpetaSel);
       const asesoresActivosPub = state.asesores.filter(a => a.ESTADO_USUARIO === "HABILITADO" && a.RECIBE_PUBLICIDAD !== false);
       const asesoresUploadFiltrados = asesoresActivosPub.filter(a =>
@@ -2635,6 +2760,24 @@
       const asesoresGestorFiltrados = asesoresActivosPub.filter(a =>
         state.gestorFilterSede === "TODAS_SEDES" || a.SEDE === state.gestorFilterSede || a.USUARIO === state.gestorCarpetaSel
       );
+
+      // Lotes existentes filtrados CONTEXTUALMENTE por la Carpeta Destino seleccionada
+      const lotesDelDestino = (() => {
+        const mapLotes = new Map();
+        state.entregables.forEach(e => {
+          const destItem = e.ES_TENDENCIA ? "TENDENCIA" : e.USUARIO;
+          if (destItem !== uf.destino) return;
+          if (!evaluarVigenciaPieza(e).visibleAsesor) return;
+          const baseTit = limpiarTituloCampana(e.TITULO_CAMPANA);
+          const key = (e.ID_CAMPANA || "LOTE") + "||" + baseTit.toUpperCase();
+          if (!mapLotes.has(key)) {
+            mapLotes.set(key, { idCamp: e.ID_CAMPANA, destino: destItem, titulo: baseTit, icono: detectarIconoCampana(baseTit), tipo: e.TIPO_CREDITO || "AMBOS", copy: e.COPY_PERSONALIZADO || "", count: 1 });
+          } else {
+            mapLotes.get(key).count++;
+          }
+        });
+        return Array.from(mapLotes.values());
+      })();
 
       return `
         <!-- Pinned Social Channels & Publish Novedad Bar -->
@@ -2670,7 +2813,7 @@
           <!-- Left: Multi-file Upload Form -->
           <form id="form-publicar-multiple" class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 h-fit">
             <h3 class="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2"><i data-lucide="upload-cloud" class="w-4 h-4 text-crediban-500"></i> Subir Múltiples Archivos + Texto</h3>
-            <p class="text-xs text-slate-500">Por ejemplo, selecciona <strong>Navidad</strong> o la carpeta de un asesor y sube varias imágenes juntas a la vez.</p>
+            <p class="text-xs text-slate-500">Selecciona la sede y carpeta destino; el listado de lotes existentes se filtra automáticamente solo para esa carpeta.</p>
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
               <div class="sm:col-span-5">
@@ -2709,32 +2852,23 @@
               </div>
             </div>
             <div>
-              <label class="block text-xs font-bold mb-1">¿Crear lote nuevo o añadir a uno ya publicado?</label>
+              <label class="block text-xs font-bold mb-1">¿Crear lote nuevo o añadir a uno activo de esta carpeta? (${lotesDelDestino.length})</label>
               <select id="pub-lote-existente-sel" name="loteExistente" class="w-full text-xs font-semibold bg-emerald-50/70 dark:bg-slate-800 border border-emerald-300 dark:border-slate-700 rounded-xl px-3 py-2">
                 <option value="__NUEVO__" ${uf.loteExistente === '__NUEVO__' ? 'selected' : ''}>✨ Crear nuevo lote / campaña</option>
-                ${(() => {
-                  const mapLotes = new Map();
-                  state.entregables.forEach(e => {
-                    const key = (e.ID_CAMPANA || "LOTE") + "||" + (e.ES_TENDENCIA ? "TENDENCIA" : e.USUARIO);
-                    const baseTit = String(e.TITULO_CAMPANA || "Campaña").replace(/\s*\(#\d+\)\s*$/, "").replace(/\s*\[[A-Z]+\]\s*$/, "").trim();
-                    if (!mapLotes.has(key)) {
-                      mapLotes.set(key, { idCamp: e.ID_CAMPANA, destino: e.ES_TENDENCIA ? "TENDENCIA" : e.USUARIO, titulo: baseTit, tipo: e.TIPO_CREDITO || "AMBOS", copy: e.COPY_PERSONALIZADO || "", count: 1 });
-                    } else {
-                      mapLotes.get(key).count++;
-                    }
-                  });
-                  return Array.from(mapLotes.values()).slice(0, 25).map(l => {
-                    const val = encodeURIComponent(JSON.stringify({ idCamp: l.idCamp, destino: l.destino, titulo: l.titulo, tipo: l.tipo, copy: l.copy }));
-                    const destLbl = l.destino === "TENDENCIA" ? "Tendencias" : l.destino;
-                    return `<option value="${val}" ${uf.loteExistente === val ? 'selected' : ''}>➕ Añadir a: ${escapeHtml(l.titulo)} (${destLbl} · ${l.count} pza${l.count > 1 ? 's' : ''})</option>`;
-                  }).join("");
-                })()}
+                ${lotesDelDestino.map(l => {
+                  const val = encodeURIComponent(JSON.stringify({ idCamp: l.idCamp, destino: l.destino, titulo: l.titulo, tipo: l.tipo, copy: l.copy }));
+                  return `<option value="${val}" ${uf.loteExistente === val ? 'selected' : ''}>➕ ${l.icono} ${escapeHtml(l.titulo)} (${l.count} pza${l.count > 1 ? 's' : ''})</option>`;
+                }).join("")}
               </select>
             </div>
             <div>
               <label class="block text-xs font-bold mb-1">Nombre de Campaña / Lote</label>
-              <input id="pub-input-titulo" type="text" name="titulo" required value="${escapeHtml(uf.titulo || '')}" placeholder="Ej. Campaña Navideña 2026" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2" />
+              <input id="pub-input-titulo" type="text" name="titulo" required value="${escapeHtml(uf.titulo || '')}" placeholder="Ej. Campaña Año Nuevo 2027" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2" />
             </div>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 cursor-pointer">
+              <input type="checkbox" id="pub-upload-permanente-chk" name="permanente" ${uf.permanente ? 'checked' : ''} class="rounded text-crediban-600 focus:ring-crediban-500" />
+              <span>📌 <strong>Siempre visible</strong> <span class="text-slate-400 font-normal">(no se oculta a los 30 días — ideal para Medios de Pago o Cumpleaños)</span></span>
+            </label>
             <div>
               <label class="block text-xs font-bold mb-1">Seleccionar 1 o varios archivos (PNG/JPG)</label>
               <input type="file" id="input-multi-imgs" multiple accept="image/*" class="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crediban-50 file:text-crediban-700 file:font-bold" />
@@ -2765,12 +2899,12 @@
             </div>
           </form>
 
-          <!-- Right: Visual Folder Explorer + Live Advisor Preview -->
-          <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <!-- Right: Visual Folder Explorer + Smart Search + 30-Day Archive + Grouped Batches -->
+          <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="font-extrabold text-sm">📂 Gestor Visual de Carpetas (Vista real de imágenes)</h3>
-                <p class="text-[11px] text-slate-500">Revisa en miniatura lo que verá el asesor en su carrusel y elimina lo que ya no corresponda.</p>
+                <h3 class="font-extrabold text-sm">📂 Gestor Visual de Carpetas (Agrupado por Campaña · Vigencia 30 días)</h3>
+                <p class="text-[11px] text-slate-500">Las piezas caducan automáticamente a los 30 días (salvo 📌 Permanentes). Oculta o reactiva lotes sin borrar nada.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <select id="filter-gestor-sede" class="text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
@@ -2795,34 +2929,93 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              ${filesInFolder.length ? filesInFolder.map((f, fIdx) => {
-                const imgSrc = f.CUSTOM_IMAGE || renderPosterDataUrl(previewAsesor, f.TITULO_CAMPANA, f.TIPO_CREDITO, f.ESTILO_VISUAL || getPrompt(f.ID_CAMPANA).ESTILO_VISUAL);
-                const esPortada = fIdx === 0;
+            <!-- Live Search Bar + Activas / Archivadas Tabs -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <div class="relative flex-1 min-w-[200px]">
+                <input type="text" id="gestor-search-input" value="${escapeHtml(state.gestorSearch || '')}" placeholder="🔍 Buscar palabra clave, campaña, archivo o crédito..." class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl pl-3 pr-8 py-2" />
+                ${state.gestorSearch ? `<button type="button" id="btn-clear-gestor-search" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>` : ''}
+              </div>
+              <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                <button type="button" data-gestor-estado="ACTIVAS" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition ${estadoTab === 'ACTIVAS' ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm' : 'text-slate-500'}">🟢 Activas (${activasCount})</button>
+                <button type="button" data-gestor-estado="ARCHIVADAS" class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition ${estadoTab === 'ARCHIVADAS' ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-sm' : 'text-slate-500'}">📦 Archivadas / Ocultas (${archivadasCount})</button>
+              </div>
+            </div>
+
+            <!-- Smart Auto-detected Keyword Chips with Icons -->
+            ${keywordChips.length ? `
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-gestor-chip="TODAS" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${chipSel === 'TODAS' ? 'bg-crediban-500 text-white border-crediban-500' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-crediban-400'}">✨ Todas (${filesByEstado.length})</button>
+                ${keywordChips.map(c => `
+                  <button type="button" data-gestor-chip="${c.id}" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${chipSel === c.id ? 'bg-crediban-500 text-white border-crediban-500' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-crediban-400'}">${c.icon} ${c.label} (${c.count})</button>
+                `).join("")}
+              </div>
+            ` : ''}
+
+            <!-- Grouped by Campaign / Batch -->
+            <div class="space-y-4">
+              ${gruposLotes.length ? gruposLotes.map(g => {
+                const sampleVig = evaluarVigenciaPieza(g.items[0].item);
+                const allPerm = g.items.every(x => x.item.PERMANENTE);
+                const allHidden = g.items.every(x => x.item.OCULTO);
+                const idsJson = encodeURIComponent(JSON.stringify(g.items.map(x => x.item.ID_ENTREGA)));
+                const loteQuickJson = encodeURIComponent(JSON.stringify({ idCamp: g.idCampana, destino: g.destino, titulo: g.tituloLimpio, tipo: g.tipoCredito, copy: g.copy }));
+                const vigBadge = allPerm
+                  ? `<span class="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">📌 Permanente</span>`
+                  : (allHidden
+                      ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">🙈 Oculto</span>`
+                      : (sampleVig.estaVencida
+                          ? `<span class="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold">⏰ +30 días</span>`
+                          : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">⏳ ${sampleVig.diasRestantes}d restantes</span>`));
                 return `
-                  <div class="rounded-2xl border ${esPortada ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-slate-200 dark:border-slate-700'} overflow-hidden bg-slate-50 dark:bg-slate-800/60 flex flex-col">
-                    <div class="relative aspect-[4/5] bg-white">
-                      <img loading="lazy" decoding="async" src="${toSmallThumbUrl(imgSrc)}" alt="${escapeHtml(f.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-full object-cover bg-slate-100 dark:bg-slate-800" />
-                      <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-black shadow ${esPortada ? 'bg-amber-400 text-slate-950' : 'bg-slate-900/80 text-white'}">${esPortada ? '⭐ #1 PORTADA' : '#' + (fIdx + 1)}</span>
-                      <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">📲 ${f.COMPARTIDOS} envíos</span>
+                  <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/30 p-3 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-700/80">
+                      <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <span class="text-base">${g.icono}</span>
+                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(g.tituloLimpio)}</h4>
+                        <span class="px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-[10px] font-bold">${g.items.length} pza${g.items.length > 1 ? 's' : ''}</span>
+                        ${vigBadge}
+                      </div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" data-quick-add-lote="${loteQuickJson}" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-extrabold">➕ Añadir piezas</button>
+                        <button type="button" data-vis-ids="${idsJson}" data-vis-perm="${allPerm ? 'false' : 'true'}" title="${allPerm ? 'Quitar permanente (volver a 30 días)' : 'Fijar siempre visible (no caduca)'}" class="px-2 py-1 rounded-lg border text-[10px] font-extrabold ${allPerm ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600'}">📌</button>
+                        <button type="button" data-vis-ids="${idsJson}" data-vis-oculto="${allHidden ? 'false' : 'true'}" class="px-2.5 py-1 rounded-lg border text-[10px] font-extrabold ${allHidden ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'}">${allHidden ? '👁️ Reactivar lote' : '🙈 Ocultar lote'}</button>
+                      </div>
                     </div>
-                    <div class="p-3 space-y-2 flex-1 flex flex-col">
-                      <p class="text-xs font-bold leading-snug">${escapeHtml(f.TITULO_CAMPANA)}</p>
-                      <p class="text-[10px] text-slate-400 truncate">${escapeHtml(f.NOMBRE_ARCHIVO)} · ${f.TIPO_CREDITO}</p>
-                      <!-- Controles de Orden: Portada + Izquierda / Derecha -->
-                      <div class="flex items-center gap-1 pt-0.5">
-                        <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="PORTADA" ${esPortada ? 'disabled' : ''} class="flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold transition ${esPortada ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 cursor-default' : 'bg-amber-50 hover:bg-amber-200 text-amber-900 border border-amber-300'}">${esPortada ? '⭐ Portada actual' : '⭐ Hacer Portada'}</button>
-                        <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="-1" ${fIdx === 0 ? 'disabled' : ''} title="Mover antes" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-black disabled:opacity-35 hover:bg-slate-100">←</button>
-                        <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="1" ${fIdx === filesInFolder.length - 1 ? 'disabled' : ''} title="Mover después" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-black disabled:opacity-35 hover:bg-slate-100">→</button>
-                      </div>
-                      <div class="mt-auto pt-1 flex gap-2">
-                        <button type="button" data-preview-single="${f.ID_ENTREGA}" class="flex-1 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">👁️ Ver Preview</button>
-                        <button type="button" data-delete-entregable="${f.ID_ENTREGA}" class="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold">🗑️</button>
-                      </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      ${g.items.map(({ item: f, idxInFolder: fIdx }) => {
+                        const imgSrc = f.CUSTOM_IMAGE || renderPosterDataUrl(previewAsesor, f.TITULO_CAMPANA, f.TIPO_CREDITO, f.ESTILO_VISUAL || getPrompt(f.ID_CAMPANA).ESTILO_VISUAL);
+                        const esPortada = fIdx === 0 && estadoTab === "ACTIVAS";
+                        const singleIdJson = encodeURIComponent(JSON.stringify([f.ID_ENTREGA]));
+                        return `
+                          <div class="rounded-xl border ${esPortada ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-slate-200 dark:border-slate-700'} overflow-hidden bg-white dark:bg-slate-900/80 flex flex-col">
+                            <div class="relative aspect-[4/5] bg-white">
+                              <img loading="lazy" decoding="async" src="${toSmallThumbUrl(imgSrc)}" alt="${escapeHtml(f.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-full object-cover bg-slate-100 dark:bg-slate-800 ${f.OCULTO ? 'opacity-55 grayscale' : ''}" />
+                              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-black shadow ${esPortada ? 'bg-amber-400 text-slate-950' : 'bg-slate-900/80 text-white'}">${esPortada ? '⭐ #1 PORTADA' : '#' + (fIdx + 1)}</span>
+                              <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">📲 ${f.COMPARTIDOS} envíos</span>
+                            </div>
+                            <div class="p-2.5 space-y-1.5 flex-1 flex flex-col">
+                              <p class="text-xs font-bold leading-snug truncate">${escapeHtml(f.TITULO_CAMPANA)}</p>
+                              <p class="text-[10px] text-slate-400 truncate">${escapeHtml(f.NOMBRE_ARCHIVO)} · ${f.TIPO_CREDITO}</p>
+                              ${estadoTab === "ACTIVAS" ? `
+                                <div class="flex items-center gap-1 pt-0.5">
+                                  <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="PORTADA" ${esPortada ? 'disabled' : ''} class="flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold transition ${esPortada ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 cursor-default' : 'bg-amber-50 hover:bg-amber-200 text-amber-900 border border-amber-300'}">${esPortada ? '⭐ Portada actual' : '⭐ Hacer Portada'}</button>
+                                  <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="-1" ${fIdx === 0 ? 'disabled' : ''} title="Mover antes" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-black disabled:opacity-35 hover:bg-slate-100">←</button>
+                                  <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="1" ${fIdx === filesInFolder.length - 1 ? 'disabled' : ''} title="Mover después" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-black disabled:opacity-35 hover:bg-slate-100">→</button>
+                                </div>
+                              ` : ''}
+                              <div class="mt-auto pt-1 flex gap-1.5">
+                                <button type="button" data-preview-single="${f.ID_ENTREGA}" class="flex-1 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">👁️ Preview</button>
+                                <button type="button" data-vis-ids="${singleIdJson}" data-vis-oculto="${f.OCULTO ? 'false' : 'true'}" title="${f.OCULTO ? 'Mostrar de nuevo al asesor' : 'Ocultar sin borrar'}" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold">${f.OCULTO ? '👁️' : '🙈'}</button>
+                                <button type="button" data-delete-entregable="${f.ID_ENTREGA}" title="Eliminar definitivamente" class="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold">🗑️</button>
+                              </div>
+                            </div>
+                          </div>
+                        `;
+                      }).join("")}
                     </div>
                   </div>
                 `;
-              }).join("") : `<div class="col-span-full py-10 text-center text-xs text-slate-400 border border-dashed rounded-2xl">Esta carpeta está vacía.</div>`}
+              }).join("") : `<div class="py-10 text-center text-xs text-slate-400 border border-dashed rounded-2xl">${estadoTab === 'ARCHIVADAS' ? 'No hay piezas archivadas u ocultas en esta carpeta.' : 'No hay piezas que coincidan con tu búsqueda o filtros.'}</div>`}
             </div>
           </div>
         </div>
@@ -3995,7 +4188,8 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
                     tituloCampana: `${tituloItem} [${tipoCred}]`,
                     copyPersonalizado: copyTxt,
                     base64Data: f.dataUrl,
-                    extension: ext
+                    extension: ext,
+                    permanente: Boolean(state.pubUploadForm && state.pubUploadForm.permanente)
                   }
                 });
                 if (resUp && resUp.entregable && resUp.entregable.idFileDrive) {
@@ -4023,7 +4217,9 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
               ID_FILE_DRIVE: idFileDrive,
               ESTILO_VISUAL: catTend === "CUMPLEANOS" ? "cumpleanos" : (catTend === "MEDIOS_PAGO" ? "medios_pago" : "navidad"),
               COMPARTIDOS: 0,
-              FECHA_SUBIDA: new Date().toLocaleString("es-PE")
+              FECHA_SUBIDA: new Date().toISOString(),
+              OCULTO: false,
+              PERMANENTE: Boolean(state.pubUploadForm && state.pubUploadForm.permanente)
             });
           }
 
@@ -4078,6 +4274,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
       if (upDestSel) upDestSel.addEventListener("change", e => {
         const dest = e.target.value;
         state.pubUploadForm.destino = dest;
+        state.pubUploadForm.loteExistente = "__NUEVO__";
         state.gestorCarpetaSel = dest === "TENDENCIA" ? "TENDENCIAS" : dest;
         if (dest !== "TENDENCIA") {
           const adv = getAsesor(dest);
@@ -4095,6 +4292,81 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
       if (upTitInp) upTitInp.addEventListener("input", e => { state.pubUploadForm.titulo = e.target.value; });
       const upCopyTa = document.getElementById("pub-textarea-copy");
       if (upCopyTa) upCopyTa.addEventListener("input", e => { state.pubUploadForm.copy = e.target.value; });
+      const upPermChk = document.getElementById("pub-upload-permanente-chk");
+      if (upPermChk) upPermChk.addEventListener("change", e => { state.pubUploadForm.permanente = !!e.target.checked; });
+
+      // Barra de búsqueda en vivo (conserva foco al escribir), pestañas Activas/Archivadas y chips de palabra clave
+      const gSearchInp = document.getElementById("gestor-search-input");
+      if (gSearchInp) {
+        gSearchInp.addEventListener("input", e => {
+          const val = e.target.value;
+          const pos = e.target.selectionStart || val.length;
+          state.gestorSearch = val;
+          renderApp();
+          const refreshed = document.getElementById("gestor-search-input");
+          if (refreshed) { refreshed.focus(); try { refreshed.setSelectionRange(pos, pos); } catch (err) {} }
+        });
+      }
+      const btnClearSearch = document.getElementById("btn-clear-gestor-search");
+      if (btnClearSearch) btnClearSearch.addEventListener("click", () => { state.gestorSearch = ""; renderApp(); });
+
+      document.querySelectorAll("[data-gestor-estado]").forEach(btn => btn.addEventListener("click", () => {
+        state.gestorEstadoTab = btn.dataset.gestorEstado;
+        state.gestorKeywordChip = "TODAS";
+        renderApp();
+      }));
+
+      document.querySelectorAll("[data-gestor-chip]").forEach(btn => btn.addEventListener("click", () => {
+        state.gestorKeywordChip = btn.dataset.gestorChip;
+        renderApp();
+      }));
+
+      // Botón rápido "➕ Añadir piezas" desde el encabezado de un lote
+      document.querySelectorAll("[data-quick-add-lote]").forEach(btn => btn.addEventListener("click", () => {
+        try {
+          const raw = btn.dataset.quickAddLote;
+          const info = JSON.parse(decodeURIComponent(raw));
+          state.pubUploadForm.destino = info.destino || "TENDENCIA";
+          state.pubUploadForm.tipoCredito = info.tipo || "AMBOS";
+          state.pubUploadForm.titulo = info.titulo || "";
+          state.pubUploadForm.copy = info.copy || "";
+          state.pubUploadForm.loteExistente = raw;
+          renderApp();
+          const formEl = document.getElementById("form-publicar-multiple");
+          if (formEl) formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          showToast(`➕ Listo para sumar piezas a "${info.titulo}"`, "info");
+        } catch (err) {}
+      }));
+
+      // Ocultar / Reactivar / Fijar Permanente (por lote completo o pieza individual)
+      document.querySelectorAll("[data-vis-ids]").forEach(btn => btn.addEventListener("click", () => {
+        try {
+          const ids = JSON.parse(decodeURIComponent(btn.dataset.visIds));
+          const cambios = {};
+          if (btn.dataset.visOculto !== undefined) cambios.oculto = btn.dataset.visOculto === "true";
+          if (btn.dataset.visPerm !== undefined) cambios.permanente = btn.dataset.visPerm === "true";
+          const serverIds = [];
+          state.entregables.forEach(item => {
+            if (ids.includes(item.ID_ENTREGA)) {
+              if (cambios.oculto !== undefined) item.OCULTO = cambios.oculto;
+              if (cambios.permanente !== undefined) item.PERMANENTE = cambios.permanente;
+              serverIds.push(item.ID_ENTREGA);
+              if (item.ID_FILE_DRIVE) serverIds.push(item.ID_FILE_DRIVE);
+            }
+          });
+          saveState();
+          renderApp();
+          const liveSess = typeof getLiveSession === "function" ? getLiveSession() : null;
+          if (liveSess && liveSess.token && serverIds.length) {
+            apiPost("actualizarVisibilidadEntregables", { ids: serverIds, cambios }).catch(() => {});
+          }
+          if (cambios.oculto !== undefined) {
+            showToast(cambios.oculto ? "🙈 Ocultado de la vista del asesor (guardado en Archivadas)" : "👁️ Reactivado y visible para el asesor", "success");
+          } else if (cambios.permanente !== undefined) {
+            showToast(cambios.permanente ? "📌 Marcado como Siempre Visible (no caduca a los 30 días)" : "⏳ Devuelto a vigencia automática de 30 días", "info");
+          }
+        } catch (err) {}
+      }));
 
       // Visual folder explorer + Live Advisor Preview Modal
       const folderSel = document.getElementById("pub-folder-explorer-sel");
@@ -4135,29 +4407,32 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
         });
       }
 
-      // Reordenar piezas (⭐ Portada / ← / →) y guardar orden en servidor
+      // Reordenar piezas activas (⭐ Portada / ← / →) y guardar orden en servidor
       document.querySelectorAll("[data-order-move]").forEach(btn => btn.addEventListener("click", () => {
         const idTarget = btn.dataset.orderMove;
         const dir = btn.dataset.orderDir;
         const carpetaKey = state.gestorCarpetaSel || "TENDENCIAS";
         const isInFolder = e => carpetaKey === "TENDENCIAS" ? Boolean(e.ES_TENDENCIA) : (!e.ES_TENDENCIA && e.USUARIO === carpetaKey);
-        const folderItems = state.entregables.filter(isInFolder);
+        const folderAll = state.entregables.filter(isInFolder);
+        const folderActive = folderAll.filter(e => evaluarVigenciaPieza(e).visibleAsesor);
+        const folderArchived = folderAll.filter(e => !evaluarVigenciaPieza(e).visibleAsesor);
         const otherItems = state.entregables.filter(e => !isInFolder(e));
-        const curIdx = folderItems.findIndex(e => e.ID_ENTREGA === idTarget);
+        const curIdx = folderActive.findIndex(e => e.ID_ENTREGA === idTarget);
         if (curIdx === -1) return;
 
-        const [moved] = folderItems.splice(curIdx, 1);
+        const [moved] = folderActive.splice(curIdx, 1);
         if (dir === "PORTADA") {
-          folderItems.unshift(moved);
+          folderActive.unshift(moved);
         } else {
-          const newIdx = Math.max(0, Math.min(folderItems.length, curIdx + Number(dir)));
-          folderItems.splice(newIdx, 0, moved);
+          const newIdx = Math.max(0, Math.min(folderActive.length, curIdx + Number(dir)));
+          folderActive.splice(newIdx, 0, moved);
         }
-        state.entregables = folderItems.concat(otherItems);
+        const folderMerged = folderActive.concat(folderArchived);
+        state.entregables = folderMerged.concat(otherItems);
         saveState();
         renderApp();
 
-        const ordenIds = folderItems.map(x => x.ID_FILE_DRIVE || x.ID_ENTREGA);
+        const ordenIds = folderMerged.map(x => x.ID_FILE_DRIVE || x.ID_ENTREGA);
         const liveSess = typeof getLiveSession === "function" ? getLiveSession() : null;
         if (liveSess && liveSess.token) {
           apiPost("guardarOrdenCarpeta", { carpetaKey, ordenIds }).catch(() => {});
@@ -4187,7 +4462,23 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
 
       document.querySelectorAll("[data-delete-entregable]").forEach(btn => btn.addEventListener("click", () => {
         const idx = state.entregables.findIndex(e => e.ID_ENTREGA === btn.dataset.deleteEntregable);
-        if (idx !== -1) { const rem = state.entregables.splice(idx, 1)[0]; saveState(); renderApp(); showToast(`Eliminado: ${rem.NOMBRE_ARCHIVO}`, "warn"); }
+        if (idx === -1) return;
+        if (btn.dataset.confirmDelete !== "1") {
+          btn.dataset.confirmDelete = "1";
+          btn.textContent = "¿Borrar?";
+          btn.classList.add("bg-rose-600", "text-white");
+          showToast("Pulsa de nuevo '¿Borrar?' para eliminar en Drive y Sheets (o usa 🙈 para solo ocultar)", "warn");
+          setTimeout(() => { if (btn && btn.isConnected) { btn.dataset.confirmDelete = "0"; btn.textContent = "🗑️"; btn.classList.remove("bg-rose-600", "text-white"); } }, 4000);
+          return;
+        }
+        const rem = state.entregables.splice(idx, 1)[0];
+        saveState();
+        renderApp();
+        const liveSess = typeof getLiveSession === "function" ? getLiveSession() : null;
+        if (liveSess && liveSess.token) {
+          apiPost("eliminarEntregable", { idEntrega: rem.ID_ENTREGA, idFileDrive: rem.ID_FILE_DRIVE || "" }).catch(() => {});
+        }
+        showToast(`🗑️ Eliminado definitivamente: ${rem.NOMBRE_ARCHIVO}`, "warn");
       }));
 
       // Solicitudes
@@ -4316,7 +4607,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm col-span-2">
               <p class="text-xs text-slate-500 font-semibold">🏆 Publicidad #1 Más Compartida</p>
               <p class="text-sm font-extrabold text-slate-900 dark:text-white mt-1 truncate">${top1 ? escapeHtml(top1.TITULO_CAMPANA) : '—'}</p>
-              <p class="text-[11px] text-crediban-600 font-bold">${top1 ? `${top1.COMPARTIDOS} envíos registrados · GTM-P2CPGDPZ + METRICAS_USO` : ''}</p>
+              <p class="text-[11px] text-crediban-600 font-bold">${top1 ? `${top1.COMPARTIDOS} envíos registrados · GTM-MMKTPGP7 + METRICAS_USO` : ''}</p>
             </div>
           </div>
 
@@ -4343,7 +4634,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
                   `;
                 }).join("")}
               </div>
-              <p class="text-[11px] text-slate-400 pt-2">Cada clic en "Compartir" registra el evento en <code>METRICAS_USO</code> y dispara <code>gtag('event', 'share_publicidad')</code> hacia tu contenedor GTM-P2CPGDPZ.</p>
+              <p class="text-[11px] text-slate-400 pt-2">Cada clic en "Compartir" registra el evento en <code>METRICAS_USO</code> y dispara <code>gtag('event', 'share_publicidad')</code> hacia tu contenedor GTM-MMKTPGP7.</p>
             </div>
           </div>
         `;
