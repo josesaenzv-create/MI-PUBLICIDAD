@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <html lang="es" class="light">
 <head>
+  <!-- Google Tag (GTM-MMKTPGP7) -->
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MMKTPGP7"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <!-- End Google Tag -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CREDIBAN · Marketing Studio</title>
@@ -157,12 +165,12 @@
       <div class="space-y-3">
         <div>
           <label for="live-user" class="block text-xs font-bold mb-1">Usuario</label>
-          <input id="live-user" name="username" type="text" autocomplete="username" required placeholder="Ej. HUGO.BERNALM" class="w-full text-sm font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
+          <input id="live-user" name="username" type="text" autocomplete="username" required placeholder="Ej. JUAN.PEREZM" class="w-full text-sm font-bold uppercase bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5" />
         </div>
         <div>
           <label for="live-pass" class="block text-xs font-bold mb-1">Contraseña</label>
           <div class="relative">
-            <input id="live-pass" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5" />
+            <input id="live-pass" name="password" type="password" autocomplete="current-password" required placeholder="Ingresa tu contraseña" class="w-full text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5" />
             <button type="button" id="btn-toggle-pass" title="Mostrar / ocultar contraseña" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition">
               <i data-lucide="eye" id="icon-toggle-pass" class="w-4 h-4"></i>
             </button>
@@ -281,7 +289,8 @@
     function trackGA(eventName, params) {
       try {
         window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push(Object.assign({ event: eventName, app_module: "MARKETING_STUDIO" }, params || {}));
+        if (typeof gtag === "function") gtag("event", eventName, Object.assign({ app_module: "MARKETING_STUDIO" }, params || {}));
+        else window.dataLayer.push(Object.assign({ event: eventName, app_module: "MARKETING_STUDIO" }, params || {}));
       } catch (e) {}
     }
 
@@ -599,6 +608,15 @@
       gestorCarpetaSel: "TENDENCIAS",
       gestorFilterSede: "TODAS_SEDES",
       gestorFilterCredito: "TODOS",
+      pubUploadForm: {
+        sedeFilter: "TODAS_SEDES",
+        destino: "TENDENCIA",
+        catTendencia: "CIVICA",
+        tipoCredito: "AMBOS",
+        loteExistente: "__NUEVO__",
+        titulo: "",
+        copy: ""
+      },
       fichasSedeTab: "HUACHO",
       // IA Prompt Generator State
       iaModo: "COPIAS_ASESORES",        // PLANTILLA_BASE | COPIAS_ASESORES
@@ -2596,10 +2614,27 @@
     }
 
     function renderPubSubirCarpetas() {
-      const filesInFolder = state.gestorCarpetaSel === "TENDENCIAS"
+      if (!state.pubUploadForm) {
+        state.pubUploadForm = { sedeFilter: "TODAS_SEDES", destino: "TENDENCIA", catTendencia: "CIVICA", tipoCredito: "AMBOS", loteExistente: "__NUEVO__", titulo: "", copy: "" };
+      }
+      const uf = state.pubUploadForm;
+      const baseFilesInFolder = state.gestorCarpetaSel === "TENDENCIAS"
         ? state.entregables.filter(e => e.ES_TENDENCIA)
         : state.entregables.filter(e => e.USUARIO === state.gestorCarpetaSel);
+      const filesInFolder = baseFilesInFolder.filter(e => {
+        if (!state.gestorFilterCredito || state.gestorFilterCredito === "TODOS") return true;
+        const tc = String(e.TIPO_CREDITO || "AMBOS").toUpperCase();
+        if (state.gestorFilterCredito === "AMBOS") return tc === "AMBOS";
+        return tc === state.gestorFilterCredito || tc === "AMBOS";
+      });
       const previewAsesor = state.gestorCarpetaSel === "TENDENCIAS" ? state.asesores[0] : getAsesor(state.gestorCarpetaSel);
+      const asesoresActivosPub = state.asesores.filter(a => a.ESTADO_USUARIO === "HABILITADO" && a.RECIBE_PUBLICIDAD !== false);
+      const asesoresUploadFiltrados = asesoresActivosPub.filter(a =>
+        uf.sedeFilter === "TODAS_SEDES" || a.SEDE === uf.sedeFilter || a.USUARIO === uf.destino
+      );
+      const asesoresGestorFiltrados = asesoresActivosPub.filter(a =>
+        state.gestorFilterSede === "TODAS_SEDES" || a.SEDE === state.gestorFilterSede || a.USUARIO === state.gestorCarpetaSel
+      );
 
       return `
         <!-- Pinned Social Channels & Publish Novedad Bar -->
@@ -2637,35 +2672,68 @@
             <h3 class="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2"><i data-lucide="upload-cloud" class="w-4 h-4 text-crediban-500"></i> Subir Múltiples Archivos + Texto</h3>
             <p class="text-xs text-slate-500">Por ejemplo, selecciona <strong>Navidad</strong> o la carpeta de un asesor y sube varias imágenes juntas a la vez.</p>
 
-            <div>
-              <label class="block text-xs font-bold mb-1">Carpeta Destino</label>
-              <select name="destino" class="w-full text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2">
-                <option value="TENDENCIA">🔥 Carpeta "01_TENDENCIAS_GENERALES" (Tendencias para todos)</option>
-                ${state.asesores.filter(a => a.ESTADO_USUARIO === 'HABILITADO' && a.RECIBE_PUBLICIDAD !== false).map(a => `<option value="${a.USUARIO}">📁 Carpeta: ${a.NOMBRE_PUBLICO} (${a.SEDE} · ${a.TIPO_CREDITO})</option>`).join("")}
-              </select>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div class="sm:col-span-5">
+                <label class="block text-xs font-bold mb-1">Filtrar Sede</label>
+                <select id="pub-upload-sede-filter" class="w-full text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
+                  <option value="TODAS_SEDES" ${uf.sedeFilter === 'TODAS_SEDES' ? 'selected' : ''}>📍 Todas las Sedes</option>
+                  ${state.sedes.map(s => `<option value="${s.SEDE}" ${uf.sedeFilter === s.SEDE ? 'selected' : ''}>📍 ${s.SEDE}</option>`).join("")}
+                  <option value="TODAS" ${uf.sedeFilter === 'TODAS' ? 'selected' : ''}>🏢 Gerencia (TODAS)</option>
+                </select>
+              </div>
+              <div class="sm:col-span-7">
+                <label class="block text-xs font-bold mb-1">Carpeta Destino</label>
+                <select id="pub-upload-destino-sel" name="destino" class="w-full text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
+                  <option value="TENDENCIA" ${uf.destino === 'TENDENCIA' ? 'selected' : ''}>🔥 01_TENDENCIAS_GENERALES (Todos)</option>
+                  ${asesoresUploadFiltrados.map(a => `<option value="${a.USUARIO}" ${uf.destino === a.USUARIO ? 'selected' : ''}>📁 ${a.NOMBRE_PUBLICO} (${a.SEDE})</option>`).join("")}
+                </select>
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               <div>
                 <label class="block text-xs font-bold mb-1">Categoría Tendencia</label>
-                <select name="catTendencia" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
-                  <option value="CIVICA">🎉 Fechas Cívicas / Navidad</option>
-                  <option value="CUMPLEANOS">🎂 Cumpleaños Clientes</option>
-                  <option value="MEDIOS_PAGO">💳 Medios de Pago</option>
-                  <option value="COBRO">🔔 Publicidad de Cobro</option>
+                <select id="pub-upload-cat-sel" name="catTendencia" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
+                  <option value="CIVICA" ${uf.catTendencia === 'CIVICA' ? 'selected' : ''}>🎉 Fechas Cívicas / Navidad</option>
+                  <option value="CUMPLEANOS" ${uf.catTendencia === 'CUMPLEANOS' ? 'selected' : ''}>🎂 Cumpleaños Clientes</option>
+                  <option value="MEDIOS_PAGO" ${uf.catTendencia === 'MEDIOS_PAGO' ? 'selected' : ''}>💳 Medios de Pago</option>
+                  <option value="COBRO" ${uf.catTendencia === 'COBRO' ? 'selected' : ''}>🔔 Publicidad de Cobro</option>
                 </select>
               </div>
               <div>
                 <label class="block text-xs font-bold mb-1">Tipo de Crédito</label>
-                <select name="tipoCredito" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
-                  <option value="AMBOS">AMBOS</option>
-                  <option value="GRUPAL">GRUPAL</option>
-                  <option value="INDIVIDUAL">INDIVIDUAL</option>
+                <select id="pub-upload-cred-sel" name="tipoCredito" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
+                  <option value="AMBOS" ${uf.tipoCredito === 'AMBOS' ? 'selected' : ''}>AMBOS</option>
+                  <option value="GRUPAL" ${uf.tipoCredito === 'GRUPAL' ? 'selected' : ''}>GRUPAL</option>
+                  <option value="INDIVIDUAL" ${uf.tipoCredito === 'INDIVIDUAL' ? 'selected' : ''}>INDIVIDUAL</option>
                 </select>
               </div>
             </div>
             <div>
+              <label class="block text-xs font-bold mb-1">¿Crear lote nuevo o añadir a uno ya publicado?</label>
+              <select id="pub-lote-existente-sel" name="loteExistente" class="w-full text-xs font-semibold bg-emerald-50/70 dark:bg-slate-800 border border-emerald-300 dark:border-slate-700 rounded-xl px-3 py-2">
+                <option value="__NUEVO__" ${uf.loteExistente === '__NUEVO__' ? 'selected' : ''}>✨ Crear nuevo lote / campaña</option>
+                ${(() => {
+                  const mapLotes = new Map();
+                  state.entregables.forEach(e => {
+                    const key = (e.ID_CAMPANA || "LOTE") + "||" + (e.ES_TENDENCIA ? "TENDENCIA" : e.USUARIO);
+                    const baseTit = String(e.TITULO_CAMPANA || "Campaña").replace(/\s*\(#\d+\)\s*$/, "").replace(/\s*\[[A-Z]+\]\s*$/, "").trim();
+                    if (!mapLotes.has(key)) {
+                      mapLotes.set(key, { idCamp: e.ID_CAMPANA, destino: e.ES_TENDENCIA ? "TENDENCIA" : e.USUARIO, titulo: baseTit, tipo: e.TIPO_CREDITO || "AMBOS", copy: e.COPY_PERSONALIZADO || "", count: 1 });
+                    } else {
+                      mapLotes.get(key).count++;
+                    }
+                  });
+                  return Array.from(mapLotes.values()).slice(0, 25).map(l => {
+                    const val = encodeURIComponent(JSON.stringify({ idCamp: l.idCamp, destino: l.destino, titulo: l.titulo, tipo: l.tipo, copy: l.copy }));
+                    const destLbl = l.destino === "TENDENCIA" ? "Tendencias" : l.destino;
+                    return `<option value="${val}" ${uf.loteExistente === val ? 'selected' : ''}>➕ Añadir a: ${escapeHtml(l.titulo)} (${destLbl} · ${l.count} pza${l.count > 1 ? 's' : ''})</option>`;
+                  }).join("");
+                })()}
+              </select>
+            </div>
+            <div>
               <label class="block text-xs font-bold mb-1">Nombre de Campaña / Lote</label>
-              <input type="text" name="titulo" required placeholder="Ej. Campaña Navideña 2026" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2" />
+              <input id="pub-input-titulo" type="text" name="titulo" required value="${escapeHtml(uf.titulo || '')}" placeholder="Ej. Campaña Navideña 2026" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2" />
             </div>
             <div>
               <label class="block text-xs font-bold mb-1">Seleccionar 1 o varios archivos (PNG/JPG)</label>
@@ -2679,7 +2747,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold mb-1">Texto verificado para WhatsApp / Redes</label>
-              <textarea name="copy" required rows="3" placeholder="Pega el texto que acompañará a estas imágenes..." class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5"></textarea>
+              <textarea id="pub-textarea-copy" name="copy" required rows="3" placeholder="Pega el texto que acompañará a estas imágenes..." class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5">${escapeHtml(uf.copy || '')}</textarea>
             </div>
             <button type="submit" class="w-full py-2.5 rounded-xl bg-crediban-500 hover:bg-crediban-600 text-white text-xs font-bold shadow transition">✅ Publicar Todos en la Carpeta</button>
 
@@ -2718,11 +2786,8 @@
                 </select>
                 <select id="pub-folder-explorer-sel" class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-1.5">
                   <option value="TENDENCIAS" ${state.gestorCarpetaSel === 'TENDENCIAS' ? 'selected' : ''}>🔥 01_TENDENCIAS_GENERALES</option>
-                  ${state.asesores
-                    .filter(a => a.ESTADO_USUARIO === 'HABILITADO' && a.RECIBE_PUBLICIDAD !== false
-                      && (state.gestorFilterSede === 'TODAS_SEDES' || a.SEDE === state.gestorFilterSede)
-                      && (state.gestorFilterCredito === 'TODOS' || a.TIPO_CREDITO === state.gestorFilterCredito || (state.gestorFilterCredito !== 'AMBOS' && a.TIPO_CREDITO === 'AMBOS')))
-                    .map(a => `<option value="${a.USUARIO}" ${state.gestorCarpetaSel === a.USUARIO ? 'selected' : ''}>📁 ${a.NOMBRE_PUBLICO} (${a.SEDE} · ${a.TIPO_CREDITO})</option>`).join("")}
+                  ${asesoresGestorFiltrados
+                    .map(a => `<option value="${a.USUARIO}" ${state.gestorCarpetaSel === a.USUARIO ? 'selected' : ''}>📁 ${a.NOMBRE_PUBLICO} (${a.SEDE})</option>`).join("")}
                 </select>
                 <button type="button" id="btn-preview-como-asesor" class="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-crediban-500 text-white text-xs font-bold flex items-center gap-1.5">
                   <i data-lucide="eye" class="w-3.5 h-3.5"></i> Preview Asesor
@@ -2731,17 +2796,25 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              ${filesInFolder.length ? filesInFolder.map(f => {
+              ${filesInFolder.length ? filesInFolder.map((f, fIdx) => {
                 const imgSrc = f.CUSTOM_IMAGE || renderPosterDataUrl(previewAsesor, f.TITULO_CAMPANA, f.TIPO_CREDITO, f.ESTILO_VISUAL || getPrompt(f.ID_CAMPANA).ESTILO_VISUAL);
+                const esPortada = fIdx === 0;
                 return `
-                  <div class="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/60 flex flex-col">
+                  <div class="rounded-2xl border ${esPortada ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-slate-200 dark:border-slate-700'} overflow-hidden bg-slate-50 dark:bg-slate-800/60 flex flex-col">
                     <div class="relative aspect-[4/5] bg-white">
                       <img loading="lazy" decoding="async" src="${toSmallThumbUrl(imgSrc)}" alt="${escapeHtml(f.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-full object-cover bg-slate-100 dark:bg-slate-800" />
+                      <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-black shadow ${esPortada ? 'bg-amber-400 text-slate-950' : 'bg-slate-900/80 text-white'}">${esPortada ? '⭐ #1 PORTADA' : '#' + (fIdx + 1)}</span>
                       <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">📲 ${f.COMPARTIDOS} envíos</span>
                     </div>
                     <div class="p-3 space-y-2 flex-1 flex flex-col">
                       <p class="text-xs font-bold leading-snug">${escapeHtml(f.TITULO_CAMPANA)}</p>
                       <p class="text-[10px] text-slate-400 truncate">${escapeHtml(f.NOMBRE_ARCHIVO)} · ${f.TIPO_CREDITO}</p>
+                      <!-- Controles de Orden: Portada + Izquierda / Derecha -->
+                      <div class="flex items-center gap-1 pt-0.5">
+                        <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="PORTADA" ${esPortada ? 'disabled' : ''} class="flex-1 py-1 px-2 rounded-lg text-[10px] font-extrabold transition ${esPortada ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 cursor-default' : 'bg-amber-50 hover:bg-amber-200 text-amber-900 border border-amber-300'}">${esPortada ? '⭐ Portada actual' : '⭐ Hacer Portada'}</button>
+                        <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="-1" ${fIdx === 0 ? 'disabled' : ''} title="Mover antes" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-black disabled:opacity-35 hover:bg-slate-100">←</button>
+                        <button type="button" data-order-move="${f.ID_ENTREGA}" data-order-dir="1" ${fIdx === filesInFolder.length - 1 ? 'disabled' : ''} title="Mover después" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-[11px] font-black disabled:opacity-35 hover:bg-slate-100">→</button>
+                      </div>
                       <div class="mt-auto pt-1 flex gap-2">
                         <button type="button" data-preview-single="${f.ID_ENTREGA}" class="flex-1 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold">👁️ Ver Preview</button>
                         <button type="button" data-delete-entregable="${f.ID_ENTREGA}" class="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold">🗑️</button>
@@ -3895,7 +3968,11 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
           if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "⏳ Subiendo a Google Drive..."; }
 
           const liveSess = typeof getLiveSession === "function" ? getLiveSession() : null;
-          const idCamp = "CAMP-" + Date.now();
+          let idCamp = "CAMP-" + Date.now();
+          const loteRaw = String(fd.get("loteExistente") || "__NUEVO__");
+          if (loteRaw !== "__NUEVO__") {
+            try { const parsedL = JSON.parse(decodeURIComponent(loteRaw)); if (parsedL.idCamp) idCamp = parsedL.idCamp; } catch (e) {}
+          }
           let subidosDrive = 0;
 
           for (let idx = 0; idx < lote.length; idx++) {
@@ -3952,6 +4029,12 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
 
           state.ultimoLoteSubido = { campana: tituloBase, cantidad: lote.length, destino: esTend ? "Tendencias / General" : asesorObj.NOMBRE_PUBLICO };
           state.pendingMultiFiles = [];
+          if (state.pubUploadForm) {
+            state.pubUploadForm.destino = destino;
+            state.pubUploadForm.catTendencia = catTend;
+            state.pubUploadForm.tipoCredito = tipoCred;
+            state.pubUploadForm.loteExistente = "__NUEVO__";
+          }
           state.gestorCarpetaSel = esTend ? "TENDENCIAS" : asesorObj.USUARIO;
           saveState(); renderApp();
           showToast(
@@ -3981,6 +4064,38 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
         );
       });
 
+      // Persistencia del formulario de subida + sincronización automática con Gestor Visual
+      if (!state.pubUploadForm) {
+        state.pubUploadForm = { sedeFilter: "TODAS_SEDES", destino: "TENDENCIA", catTendencia: "CIVICA", tipoCredito: "AMBOS", loteExistente: "__NUEVO__", titulo: "", copy: "" };
+      }
+      const upSedeSel = document.getElementById("pub-upload-sede-filter");
+      if (upSedeSel) upSedeSel.addEventListener("change", e => {
+        state.pubUploadForm.sedeFilter = e.target.value;
+        state.gestorFilterSede = e.target.value;
+        renderApp();
+      });
+      const upDestSel = document.getElementById("pub-upload-destino-sel");
+      if (upDestSel) upDestSel.addEventListener("change", e => {
+        const dest = e.target.value;
+        state.pubUploadForm.destino = dest;
+        state.gestorCarpetaSel = dest === "TENDENCIA" ? "TENDENCIAS" : dest;
+        if (dest !== "TENDENCIA") {
+          const adv = getAsesor(dest);
+          if (adv && state.gestorFilterSede !== "TODAS_SEDES" && adv.SEDE !== state.gestorFilterSede) {
+            state.gestorFilterSede = adv.SEDE;
+          }
+        }
+        renderApp();
+      });
+      const upCatSel = document.getElementById("pub-upload-cat-sel");
+      if (upCatSel) upCatSel.addEventListener("change", e => { state.pubUploadForm.catTendencia = e.target.value; });
+      const upCredSel = document.getElementById("pub-upload-cred-sel");
+      if (upCredSel) upCredSel.addEventListener("change", e => { state.pubUploadForm.tipoCredito = e.target.value; });
+      const upTitInp = document.getElementById("pub-input-titulo");
+      if (upTitInp) upTitInp.addEventListener("input", e => { state.pubUploadForm.titulo = e.target.value; });
+      const upCopyTa = document.getElementById("pub-textarea-copy");
+      if (upCopyTa) upCopyTa.addEventListener("input", e => { state.pubUploadForm.copy = e.target.value; });
+
       // Visual folder explorer + Live Advisor Preview Modal
       const folderSel = document.getElementById("pub-folder-explorer-sel");
       if (folderSel) folderSel.addEventListener("change", e => { state.gestorCarpetaSel = e.target.value; renderApp(); });
@@ -3989,10 +4104,77 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
       const fCred = document.getElementById("filter-gestor-credito");
       if (fCred) fCred.addEventListener("change", e => { state.gestorFilterCredito = e.target.value; renderApp(); });
 
+      // Auto-rellenar formulario al elegir "Añadir a lote ya publicado" + sincronizar Gestor Visual
+      const selLoteEx = document.getElementById("pub-lote-existente-sel");
+      if (selLoteEx) {
+        selLoteEx.addEventListener("change", e => {
+          const v = e.target.value;
+          state.pubUploadForm.loteExistente = v;
+          if (v === "__NUEVO__") return;
+          try {
+            const info = JSON.parse(decodeURIComponent(v));
+            if (info.destino) {
+              state.pubUploadForm.destino = info.destino;
+              state.gestorCarpetaSel = info.destino === "TENDENCIA" ? "TENDENCIAS" : info.destino;
+              if (info.destino !== "TENDENCIA") {
+                const adv = getAsesor(info.destino);
+                if (adv && state.pubUploadForm.sedeFilter !== "TODAS_SEDES" && adv.SEDE !== state.pubUploadForm.sedeFilter) {
+                  state.pubUploadForm.sedeFilter = adv.SEDE;
+                }
+                if (adv && state.gestorFilterSede !== "TODAS_SEDES" && adv.SEDE !== state.gestorFilterSede) {
+                  state.gestorFilterSede = adv.SEDE;
+                }
+              }
+            }
+            if (info.tipo) state.pubUploadForm.tipoCredito = info.tipo;
+            if (info.titulo) state.pubUploadForm.titulo = info.titulo;
+            if (info.copy !== undefined) state.pubUploadForm.copy = info.copy;
+            renderApp();
+            showToast(`➕ Añadiendo piezas al lote "${info.titulo}"`, "info");
+          } catch (err) {}
+        });
+      }
+
+      // Reordenar piezas (⭐ Portada / ← / →) y guardar orden en servidor
+      document.querySelectorAll("[data-order-move]").forEach(btn => btn.addEventListener("click", () => {
+        const idTarget = btn.dataset.orderMove;
+        const dir = btn.dataset.orderDir;
+        const carpetaKey = state.gestorCarpetaSel || "TENDENCIAS";
+        const isInFolder = e => carpetaKey === "TENDENCIAS" ? Boolean(e.ES_TENDENCIA) : (!e.ES_TENDENCIA && e.USUARIO === carpetaKey);
+        const folderItems = state.entregables.filter(isInFolder);
+        const otherItems = state.entregables.filter(e => !isInFolder(e));
+        const curIdx = folderItems.findIndex(e => e.ID_ENTREGA === idTarget);
+        if (curIdx === -1) return;
+
+        const [moved] = folderItems.splice(curIdx, 1);
+        if (dir === "PORTADA") {
+          folderItems.unshift(moved);
+        } else {
+          const newIdx = Math.max(0, Math.min(folderItems.length, curIdx + Number(dir)));
+          folderItems.splice(newIdx, 0, moved);
+        }
+        state.entregables = folderItems.concat(otherItems);
+        saveState();
+        renderApp();
+
+        const ordenIds = folderItems.map(x => x.ID_FILE_DRIVE || x.ID_ENTREGA);
+        const liveSess = typeof getLiveSession === "function" ? getLiveSession() : null;
+        if (liveSess && liveSess.token) {
+          apiPost("guardarOrdenCarpeta", { carpetaKey, ordenIds }).catch(() => {});
+        }
+        showToast(dir === "PORTADA" ? "⭐ Portada actualizada (posición #1)" : "↕️ Orden actualizado en el carrusel", "success");
+      }));
+
       const btnPrevFolder = document.getElementById("btn-preview-como-asesor");
       if (btnPrevFolder) btnPrevFolder.addEventListener("click", () => {
         const previewAsesor = state.gestorCarpetaSel === "TENDENCIAS" ? state.asesores[0] : getAsesor(state.gestorCarpetaSel);
-        const items = state.gestorCarpetaSel === "TENDENCIAS" ? state.entregables.filter(e => e.ES_TENDENCIA) : state.entregables.filter(e => e.USUARIO === state.gestorCarpetaSel);
+        const baseItems = state.gestorCarpetaSel === "TENDENCIAS" ? state.entregables.filter(e => e.ES_TENDENCIA) : state.entregables.filter(e => e.USUARIO === state.gestorCarpetaSel);
+        const filteredItems = baseItems.filter(e => {
+          if (!state.gestorFilterCredito || state.gestorFilterCredito === "TODOS") return true;
+          const tc = String(e.TIPO_CREDITO || "AMBOS").toUpperCase();
+          return state.gestorFilterCredito === "AMBOS" ? tc === "AMBOS" : (tc === state.gestorFilterCredito || tc === "AMBOS");
+        });
+        const items = filteredItems.length ? filteredItems : baseItems;
         if (!items.length) { showToast("Esta carpeta no tiene piezas para previsualizar", "warn"); return; }
         showAdvisorPreviewModal(items[0], previewAsesor);
       });
