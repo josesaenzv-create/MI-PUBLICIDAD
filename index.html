@@ -1522,7 +1522,8 @@
       if (state.advisorTab === "TENDENCIAS") {
         const catPills = [
           { id: "TODAS", label: `🌎 Todas (${tendenciasTodas.length})` },
-          { id: "CIVICA", label: "🎉 Fechas Cívicas / Generales" },
+          { id: "CIVICA", label: "🎉 Campañas y Fechas Cívicas" },
+          { id: "PRODUCTOS", label: "🚀 Productos y Créditos" },
           { id: "CUMPLEANOS", label: "🎂 Cumpleaños Clientes" },
           { id: "MEDIOS_PAGO", label: "💳 Medios de Pago" },
           { id: "COBRO", label: "🔔 Publicidad de Cobro" }
@@ -2876,7 +2877,8 @@
               <div>
                 <label class="block text-xs font-bold mb-1">Categoría Tendencia</label>
                 <select id="pub-upload-cat-sel" name="catTendencia" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-2.5 py-2">
-                  <option value="CIVICA" ${uf.catTendencia === 'CIVICA' ? 'selected' : ''}>🎉 Fechas Cívicas / Navidad</option>
+                  <option value="CIVICA" ${uf.catTendencia === 'CIVICA' ? 'selected' : ''}>🎉 Campañas y Fechas Cívicas</option>
+                  <option value="PRODUCTOS" ${uf.catTendencia === 'PRODUCTOS' ? 'selected' : ''}>🚀 Productos y Créditos</option>
                   <option value="CUMPLEANOS" ${uf.catTendencia === 'CUMPLEANOS' ? 'selected' : ''}>🎂 Cumpleaños Clientes</option>
                   <option value="MEDIOS_PAGO" ${uf.catTendencia === 'MEDIOS_PAGO' ? 'selected' : ''}>💳 Medios de Pago</option>
                   <option value="COBRO" ${uf.catTendencia === 'COBRO' ? 'selected' : ''}>🔔 Publicidad de Cobro</option>
