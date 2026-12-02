@@ -487,6 +487,7 @@
         }
 
         // Fusión segura de entregables (NUNCA vacía state.entregables si el servidor devuelve parcial)
+        if (res.adminData && res.adminData.videosFolderUrl) state.videosFolderUrl = res.adminData.videosFolderUrl;
         const rawEnt = (res.entregables && res.entregables.length)
           ? res.entregables
           : (res.adminData && res.adminData.entregables ? res.adminData.entregables : []);
@@ -520,6 +521,7 @@
               FECHA_SUBIDA: e.fechaSubida || "",
               OCULTO: !!e.oculto,
               PERMANENTE: !!e.permanente,
+              ES_VIDEO: Boolean(e.esVideo || /\.(mp4|webm|mov|m4v)$/i.test(String(e.nombreArchivo || ""))),
               FECHA_SUBIDA: "En vivo · Drive"
             };
             byKey.set(fid || itemObj.ID_ENTREGA, itemObj);
@@ -626,8 +628,10 @@
         loteExistente: "__NUEVO__",
         titulo: "",
         copy: "",
-        permanente: false
+        permanente: false,
+        videoDriveUrls: ""
       },
+      videosFolderUrl: "https://drive.google.com/drive/folders/1mCI-Tn5zWtpNAIVSjTV4xTOlPiXBqVnj",
       fichasSedeTab: "HUACHO",
       // IA Prompt Generator State
       iaModo: "COPIAS_ASESORES",        // PLANTILLA_BASE | COPIAS_ASESORES
@@ -1338,6 +1342,10 @@
             <div class="${state.viewMode === 'MOBILE' ? '' : 'lg:col-span-6'} bg-slate-100 dark:bg-slate-950/60 p-4 sm:p-6 flex flex-col items-center justify-center relative">
               <div class="w-full max-w-sm relative rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-slate-800 bg-white">
                 <img decoding="async" src="${imgSrc}" alt="${escapeHtml(current.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-auto min-h-[240px] object-cover bg-slate-100 dark:bg-slate-800" />
+                ${esPiezaVideo(current) ? `
+                  <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-black shadow-lg">🎬 VIDEO</span>
+                  <button type="button" onclick="window.abrirModalVideoDrive('${escapeHtml(current.ID_FILE_DRIVE || '')}', '${escapeHtml(current.TITULO_CAMPANA || 'Video')}', '${current.ID_FILE_DRIVE ? '' : escapeHtml(current.CUSTOM_IMAGE || '')}')" class="absolute inset-0 m-auto w-16 h-16 rounded-full bg-slate-950/80 hover:bg-crediban-600 text-white flex items-center justify-center shadow-2xl border-2 border-white/80 transition text-2xl pl-1" title="Reproducir Video">▶</button>
+                ` : ''}
                 ${items.length > 1 ? `
                   <button type="button" data-carousel-nav="${idxKey}" data-dir="-1" aria-label="Anterior" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-lg transition"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
                   <button type="button" data-carousel-nav="${idxKey}" data-dir="1" aria-label="Siguiente" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-lg transition"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
@@ -1409,6 +1417,48 @@
         </div>
       `;
     }
+
+    function esPiezaVideo(e) {
+      return Boolean(e && (e.ES_VIDEO || /\.(mp4|webm|mov|m4v)$/i.test(String(e.NOMBRE_ARCHIVO || ""))));
+    }
+
+    function extraerIdDriveLocal(urlOrId) {
+      const s = String(urlOrId || "").trim();
+      if (!s) return "";
+      const m1 = s.match(/\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+      if (m1) return m1[1];
+      const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+      if (m2) return m2[1];
+      if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s;
+      return "";
+    }
+
+    window.abrirModalVideoDrive = function(idFileDrive, titulo, localDataUrl) {
+      const prev = document.getElementById("modal-video-player-crediban");
+      if (prev) prev.remove();
+      const wrap = document.createElement("div");
+      wrap.id = "modal-video-player-crediban";
+      wrap.className = "fixed inset-0 z-[9999] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4";
+      const dlUrl = idFileDrive ? ("https://drive.google.com/uc?export=download&id=" + encodeURIComponent(idFileDrive)) : (localDataUrl || "#");
+      const playerHtml = idFileDrive
+        ? `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(idFileDrive)}/preview" allow="autoplay; fullscreen" allowfullscreen class="w-full h-[65vh] max-h-[540px] rounded-xl bg-black border-0"></iframe>`
+        : `<video src="${localDataUrl || ''}" controls autoplay playsinline class="w-full max-h-[65vh] rounded-xl bg-black"></video>`;
+      wrap.innerHTML = `
+        <div class="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl p-4 space-y-3 shadow-2xl">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-white truncate">🎬 ${escapeHtml(titulo || "Video CREDIBAN")}</h3>
+            <button type="button" id="btn-close-video-modal" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">✕ Cerrar</button>
+          </div>
+          ${playerHtml}
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <a href="${dlUrl}" target="_blank" rel="noopener noreferrer" download class="px-4 py-2 rounded-xl bg-crediban-500 hover:bg-crediban-600 text-white text-xs font-extrabold">⬇️ Descargar Video (.mp4)</a>
+          </div>
+        </div>`;
+      document.body.appendChild(wrap);
+      const closeFn = () => wrap.remove();
+      wrap.querySelector("#btn-close-video-modal").addEventListener("click", closeFn);
+      wrap.addEventListener("click", ev => { if (ev.target === wrap) closeFn(); });
+    };
 
     function limpiarTituloCampana(tit) {
       return String(tit || "Campaña CREDIBAN")
@@ -1483,7 +1533,8 @@
         { id: "pagos", label: "Medios Pago", icon: "💳", rx: /pago|yape|plin|cuenta/i },
         { id: "cobro", label: "Cobro", icon: "🔔", rx: /cobro|cuota|puntual/i },
         { id: "grupal", label: "Grupal", icon: "👥", rx: /grupal/i },
-        { id: "individual", label: "Individual", icon: "👤", rx: /individual/i }
+        { id: "individual", label: "Individual", icon: "👤", rx: /individual/i },
+        { id: "videos", label: "Videos", icon: "🎬", rx: /\.(mp4|webm|mov|m4v)\b|\bvideo\b/i }
       ];
       const out = [];
       temas.forEach(t => {
@@ -2913,14 +2964,25 @@
               <span>📌 <strong>Siempre visible</strong> <span class="text-slate-400 font-normal">(no se oculta a los 30 días — ideal para Medios de Pago o Cumpleaños)</span></span>
             </label>
             <div>
-              <label class="block text-xs font-bold mb-1">Seleccionar 1 o varios archivos (PNG/JPG)</label>
-              <input type="file" id="input-multi-imgs" multiple accept="image/*" class="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crediban-50 file:text-crediban-700 file:font-bold" />
+              <label class="block text-xs font-bold mb-1">Seleccionar fotos (PNG/JPG) o videos cortos (.MP4 hasta 15 MB)</label>
+              <input type="file" id="input-multi-imgs" multiple accept="image/*,video/mp4,video/webm,video/quicktime" class="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crediban-50 file:text-crediban-700 file:font-bold" />
               ${state.pendingMultiFiles.length ? `
                 <div class="mt-2 grid grid-cols-4 gap-1.5">
-                  ${state.pendingMultiFiles.map(f => `<div class="relative rounded-lg overflow-hidden border"><img loading="lazy" decoding="async" src="${f.dataUrl}" alt="${escapeHtml(f.name)}" class="w-full h-14 object-cover" /></div>`).join("")}
+                  ${state.pendingMultiFiles.map(f => f.isVideo
+                    ? `<div class="relative rounded-lg overflow-hidden border bg-slate-900 text-white h-14 flex flex-col items-center justify-center p-1 text-center"><span class="text-sm">🎬</span><span class="text-[9px] truncate w-full">${escapeHtml(f.name)}</span></div>`
+                    : `<div class="relative rounded-lg overflow-hidden border"><img loading="lazy" decoding="async" src="${f.dataUrl}" alt="${escapeHtml(f.name)}" class="w-full h-14 object-cover" /></div>`
+                  ).join("")}
                 </div>
                 <p class="text-[11px] text-crediban-600 font-bold mt-1">✅ ${state.pendingMultiFiles.length} archivo(s) listos para subir juntos</p>
               ` : ''}
+            </div>
+            <!-- Videos pesados (>15 MB): enlace directo a la carpeta 02_VIDEOS_MARKETING + pegar link -->
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-slate-800 dark:text-slate-200">🎬 ¿Video pesado (&gt;15 MB)? Súbelo como enlace</span>
+                <a href="${escapeHtml(state.videosFolderUrl || 'https://drive.google.com/drive/folders/1mCI-Tn5zWtpNAIVSjTV4xTOlPiXBqVnj')}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition">📂 Abrir 02_VIDEOS_MARKETING</a>
+              </div>
+              <textarea id="pub-video-drive-url" name="videoDriveUrls" rows="2" placeholder="Pega aquí 1 o varios enlaces de Google Drive de tus videos (uno por línea o separados por coma)..." class="w-full text-[11px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2">${escapeHtml(uf.videoDriveUrls || '')}</textarea>
             </div>
             <div>
               <label class="block text-xs font-bold mb-1">Texto verificado para WhatsApp / Redes</label>
@@ -3040,6 +3102,10 @@
                           <div class="rounded-xl border ${esPortada ? 'border-amber-400 ring-2 ring-amber-400/30' : 'border-slate-200 dark:border-slate-700'} overflow-hidden bg-white dark:bg-slate-900/80 flex flex-col">
                             <div class="relative aspect-[4/5] bg-white">
                               <img loading="lazy" decoding="async" src="${toSmallThumbUrl(imgSrc)}" alt="${escapeHtml(f.TITULO_CAMPANA)}" onerror="window.cargarImagenDriveFallback(this)" class="w-full h-full object-cover bg-slate-100 dark:bg-slate-800 ${f.OCULTO ? 'opacity-55 grayscale' : ''}" />
+                              ${esPiezaVideo(f) ? `
+                                <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black shadow">🎬 VIDEO</span>
+                                <button type="button" onclick="window.abrirModalVideoDrive('${escapeHtml(f.ID_FILE_DRIVE || '')}', '${escapeHtml(f.TITULO_CAMPANA || 'Video')}', '${f.ID_FILE_DRIVE ? '' : escapeHtml(f.CUSTOM_IMAGE || '')}')" class="absolute inset-0 m-auto w-12 h-12 rounded-full bg-slate-950/80 hover:bg-crediban-600 text-white flex items-center justify-center shadow-xl border-2 border-white/80 transition text-lg pl-0.5" title="Reproducir Video">▶</button>
+                              ` : ''}
                               <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-black shadow ${esPortada ? 'bg-amber-400 text-slate-950' : 'bg-slate-900/80 text-white'}">${esPortada ? '⭐ #1 PORTADA' : '#' + (fIdx + 1)}</span>
                               <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold">📲 ${f.COMPARTIDOS} envíos</span>
                             </div>
@@ -4176,18 +4242,31 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
           const files = Array.from(e.target.files || []);
           state.pendingMultiFiles = [];
           if (!files.length) { renderApp(); return; }
-          let loaded = 0;
+          const validos = [];
           files.forEach(file => {
+            const isVid = String(file.type || "").startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+            if (isVid && file.size > 15 * 1024 * 1024) {
+              const mb = (file.size / (1024 * 1024)).toFixed(1);
+              showToast(`⚠️ "${file.name}" pesa ${mb} MB (>15 MB). Súbelo con el botón "📂 Abrir 02_VIDEOS_MARKETING" y pega su enlace abajo.`, "warn");
+              return;
+            }
+            validos.push({ file, isVid });
+          });
+          if (!validos.length) { renderApp(); return; }
+          let loaded = 0;
+          validos.forEach(({ file, isVid }) => {
             const r = new FileReader();
             r.onload = ev => {
-              state.pendingMultiFiles.push({ name: file.name, dataUrl: ev.target.result });
+              state.pendingMultiFiles.push({ name: file.name, dataUrl: ev.target.result, isVideo: isVid });
               loaded++;
-              if (loaded === files.length) renderApp();
+              if (loaded === validos.length) renderApp();
             };
             r.readAsDataURL(file);
           });
         });
       }
+      const vidUrlTa = document.getElementById("pub-video-drive-url");
+      if (vidUrlTa) vidUrlTa.addEventListener("input", e => { state.pubUploadForm.videoDriveUrls = e.target.value; });
 
       const multiForm = document.getElementById("form-publicar-multiple");
       if (multiForm) {
@@ -4201,9 +4280,17 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
           const tipoCred = String(fd.get("tipoCredito") || "AMBOS");
           const catTend = String(fd.get("catTendencia") || "CIVICA");
           const copyTxt = String(fd.get("copy") || "").trim();
-          const lote = state.pendingMultiFiles.length ? state.pendingMultiFiles.slice() : [];
+          const rawVidLinks = String(fd.get("videoDriveUrls") || (state.pubUploadForm && state.pubUploadForm.videoDriveUrls) || "")
+            .split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+          const videoLinkItems = rawVidLinks.map((u, i) => ({
+            name: `Video_${i + 1}.mp4`,
+            dataUrl: "",
+            isVideo: true,
+            driveVideoUrl: u
+          }));
+          const lote = (state.pendingMultiFiles.length ? state.pendingMultiFiles.slice() : []).concat(videoLinkItems);
           if (!lote.length) {
-            showToast("Selecciona al menos 1 imagen (PNG/JPG) para subir", "warn");
+            showToast("Selecciona al menos 1 foto/video o pega un enlace de video de Google Drive", "warn");
             return;
           }
 
@@ -4225,8 +4312,15 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
             let idFileDrive = "";
             let finalImgUrl = f.dataUrl;
 
-            if (liveSess && liveSess.token && f.dataUrl) {
-              if (submitBtn) submitBtn.textContent = `⏳ Subiendo ${idx + 1} de ${lote.length} a Drive...`;
+            if (f.driveVideoUrl) {
+              const extIdLoc = extraerIdDriveLocal(f.driveVideoUrl);
+              if (extIdLoc) {
+                idFileDrive = extIdLoc;
+                finalImgUrl = `https://drive.google.com/thumbnail?id=${extIdLoc}&sz=w720`;
+              }
+            }
+            if (liveSess && liveSess.token && (f.dataUrl || f.driveVideoUrl)) {
+              if (submitBtn) submitBtn.textContent = f.driveVideoUrl ? `⏳ Registrando video ${idx + 1} de ${lote.length}...` : `⏳ Subiendo ${idx + 1} de ${lote.length} a Drive...`;
               try {
                 const resUp = await apiPost("subirPiezaFlowAprobada", {
                   payload: {
@@ -4237,7 +4331,9 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
                     idCampana: idCamp,
                     tituloCampana: `${tituloItem} [${tipoCred}]`,
                     copyPersonalizado: copyTxt,
-                    base64Data: f.dataUrl,
+                    base64Data: f.dataUrl || "",
+                    driveVideoUrl: f.driveVideoUrl || "",
+                    esVideo: Boolean(f.isVideo),
                     extension: ext,
                     permanente: Boolean(state.pubUploadForm && state.pubUploadForm.permanente)
                   }
@@ -4245,6 +4341,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
                 if (resUp && resUp.entregable && resUp.entregable.idFileDrive) {
                   idFileDrive = resUp.entregable.idFileDrive;
                   finalImgUrl = `https://drive.google.com/thumbnail?id=${idFileDrive}&sz=w720`;
+                  if (resUp.entregable.nombreArchivo) f.name = resUp.entregable.nombreArchivo;
                   subidosDrive++;
                 }
               } catch (err) {
@@ -4269,7 +4366,8 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
               COMPARTIDOS: 0,
               FECHA_SUBIDA: new Date().toISOString(),
               OCULTO: false,
-              PERMANENTE: Boolean(state.pubUploadForm && state.pubUploadForm.permanente)
+              PERMANENTE: Boolean(state.pubUploadForm && state.pubUploadForm.permanente),
+              ES_VIDEO: Boolean(f.isVideo)
             });
           }
 
@@ -4280,6 +4378,7 @@ ${lista || "(Selecciona al menos 1 asesor)"}${protocoloTarea}`;
             state.pubUploadForm.catTendencia = catTend;
             state.pubUploadForm.tipoCredito = tipoCred;
             state.pubUploadForm.loteExistente = "__NUEVO__";
+            state.pubUploadForm.videoDriveUrls = "";
           }
           state.gestorCarpetaSel = esTend ? "TENDENCIAS" : asesorObj.USUARIO;
           saveState(); renderApp();
